@@ -1,9 +1,8 @@
-using ErrorOr;
 using Kasio.Domain.Common;
 
 namespace Kasio.Domain.Permissions;
 
-public sealed class Permission : AggregateRoot<PermissionId>
+public sealed class Permission : Entity<PermissionId>
 {
     public string Name { get; private set; } = null!;
     public string Group { get; private set; } = null!;
@@ -11,24 +10,20 @@ public sealed class Permission : AggregateRoot<PermissionId>
 
     private Permission() { }
 
-    public static ErrorOr<Permission> Create(
-        PermissionId id, string name, string group, bool isSensitive)
+    public Permission(PermissionId id, string name, string group, bool isSensitive)
     {
         if (id.Value == Guid.Empty)
-            return PermissionErrors.InvalidId;
+            throw new ArgumentException("Permission ID không được rỗng.", nameof(id));
 
         if (string.IsNullOrWhiteSpace(name))
-            return PermissionErrors.InvalidName;
+            throw new ArgumentException("Permission name không được rỗng.", nameof(name));
 
         if (string.IsNullOrWhiteSpace(group))
-            return PermissionErrors.InvalidGroup;
+            throw new ArgumentException("Permission group không được rỗng.", nameof(group));
 
-        return new Permission
-        {
-            Id = id,
-            Name = name.Trim(),
-            Group = group.Trim(),
-            IsSensitive = isSensitive
-        };
+        Id = id;
+        Name = name.Trim();
+        Group = group.Trim();
+        IsSensitive = isSensitive;
     }
 }

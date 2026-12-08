@@ -3,4 +3,4 @@ using Kasio.Contracts.User;
 
 namespace Kasio.Application.Users.Queries.GetUserById;
 
-public sealed record GetUserByIdQuery(Guid Id) : IQuery<UserResponse>;
+public sealed record GetUserByIdQuery(Guid Id, Guid ActorUserId) : IQuery<UserResponse>;

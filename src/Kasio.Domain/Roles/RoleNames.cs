@@ -14,13 +14,10 @@ public static class RoleNames
     /// <summary>Khách thuê đại diện; quyền truy cập theo Lease, không theo RBAC tenant.</summary>
     public const string Renter = "renter";
 
-    private static readonly HashSet<string> SystemRoles = new(StringComparer.Ordinal)
-    {
-        Admin,
-        Owner,
-        Manager,
-        Renter
-    };
+    /// <summary>Danh sách role hệ thống; dùng được trong truy vấn EF.</summary>
+    public static readonly IReadOnlyList<string> SystemRoleNames = [Admin, Owner, Manager, Renter];
+
+    private static readonly HashSet<string> SystemRoles = new(SystemRoleNames, StringComparer.Ordinal);
 
     public static bool IsSystem(string name) => SystemRoles.Contains(name);
 }

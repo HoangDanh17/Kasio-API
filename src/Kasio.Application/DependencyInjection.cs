@@ -1,5 +1,6 @@
 using FluentValidation;
 using Kasio.Application.Common.Behaviors;
+using Kasio.Application.Leases;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Kasio.Application;
@@ -16,6 +17,7 @@ public static class DependencyInjection
         });
 
         services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly);
+        services.AddScoped<LeaseAccess>();
 
         return services;
     }

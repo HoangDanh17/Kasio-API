@@ -1,4 +1,5 @@
 using Kasio.Domain.Roles;
+using Kasio.Domain.Tenants;
 using Kasio.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -28,16 +29,21 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
             .HasForeignKey(u => u.RoleId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // Các cột thông thường
-        builder.Property(u => u.FullName).IsRequired().HasMaxLength(200);
-        builder.Property(u => u.Email).IsRequired().HasMaxLength(256);
-        builder.Property(u => u.PasswordHash).IsRequired().HasMaxLength(500);
-        builder.Property(u => u.PhoneNumber).HasColumnName("Phone").IsRequired().HasMaxLength(20);
-        builder.Property(u => u.Address).IsRequired().HasMaxLength(500);
-        builder.Property(u => u.Gender).HasConversion<string>().HasMaxLength(20);
-        builder.Property(u => u.Dob).IsRequired();
-        builder.Property(u => u.IsActive).IsRequired();
-        builder.Property(u => u.CreatedAt).IsRequired();
+        // Tenant: null với Platform Admin
+        builder.Property(u => u.TenantId)
+            .HasColumnName("TenantID")
+            .HasConversion(
+                id => id.HasValue ? id.Value.Value : (Guid?)null,
+                value => value.HasValue ? new TenantId(value.Value) : (TenantId?)null);
+
+        builder.HasOne<Tenant>()
+            .WithMany()
+            .HasForeignKey(u => u.TenantId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(u => u.TenantId);
+
+        ConfigureScalarProperties(builder);
 
         // Chốt chặn email trùng ở mức DB
         builder.HasIndex(u => u.Email).IsUnique();
@@ -54,5 +60,19 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
 
         // Domain event chỉ sống trong bộ nhớ, không lưu xuống DB
         builder.Ignore(u => u.DomainEvents);
+    }
+
+    private static void ConfigureScalarProperties(EntityTypeBuilder<User> builder)
+    {
+        builder.Property(u => u.FullName).IsRequired().HasMaxLength(200);
+        builder.Property(u => u.Email).IsRequired().HasMaxLength(256);
+        builder.Property(u => u.PasswordHash).IsRequired().HasMaxLength(500);
+        builder.Property(u => u.PhoneNumber).HasColumnName("Phone").IsRequired().HasMaxLength(20);
+        builder.Property(u => u.Address).IsRequired().HasMaxLength(500);
+        builder.Property(u => u.Gender).HasConversion<string>().HasMaxLength(20);
+        builder.Property(u => u.Dob).IsRequired();
+        builder.Property(u => u.IsActive).IsRequired();
+        builder.Property(u => u.CreatedAt).IsRequired();
+        builder.Property(u => u.UpdatedAt).IsRequired().HasDefaultValueSql("now()");
     }
 }

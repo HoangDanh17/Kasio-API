@@ -28,6 +28,8 @@ public sealed class RoleSeeder(KasioDbContext dbContext, ILogger<RoleSeeder> log
                 PermissionCatalog.RoleDelete,
                 PermissionCatalog.PermissionRead,
                 PermissionCatalog.PlatformOwnerManage,
+                PermissionCatalog.PlatformPropertyManage,
+                PermissionCatalog.PlatformPermissionManage,
                 PermissionCatalog.PlatformListingModerate,
                 PermissionCatalog.PlatformLeaseTemplateManage,
                 PermissionCatalog.PlatformSupportAccess
@@ -164,8 +166,11 @@ public sealed class RoleSeeder(KasioDbContext dbContext, ILogger<RoleSeeder> log
 
     private async Task<Dictionary<string, Role>> LoadRolesAsync(CancellationToken cancellationToken)
     {
+        // Chỉ load role hệ thống. Role tùy chỉnh có thể trùng tên giữa các tenant,
+        // nên không được đưa vào dictionary keyed by name.
         var roles = await dbContext.Roles
             .Include(role => role.Permissions)
+            .Where(role => role.TenantId == null && RoleNames.SystemRoleNames.Contains(role.Name))
             .ToListAsync(cancellationToken);
 
         return roles.ToDictionary(role => role.Name, StringComparer.Ordinal);
@@ -173,7 +178,7 @@ public sealed class RoleSeeder(KasioDbContext dbContext, ILogger<RoleSeeder> log
 
     private Role CreateRole(string roleName)
     {
-        var created = Role.Create(roleName);
+        var created = Role.CreateSystem(roleName);
 
         if (created.IsError)
         {

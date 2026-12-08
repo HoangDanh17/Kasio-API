@@ -33,6 +33,7 @@ public static class DatabaseInitializerExtensions
 
         await services.GetRequiredService<PermissionSeeder>().SeedAsync(cancellationToken);
         await services.GetRequiredService<RoleSeeder>().SeedAsync(cancellationToken);
+        await services.GetRequiredService<LeaseTemplateSeeder>().SeedAsync(cancellationToken);
         await SeedAdminUserAsync(services, logger, cancellationToken);
 
         logger.LogInformation("Khởi tạo dữ liệu nền hoàn tất.");

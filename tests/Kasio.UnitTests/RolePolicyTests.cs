@@ -26,7 +26,9 @@ public sealed class RolePolicyTests
     [InlineData(RoleNames.Owner, "custom_role", true)]
     [InlineData(RoleNames.Owner, RoleNames.Owner, false)]
     [InlineData(RoleNames.Owner, RoleNames.Admin, false)]
-    [InlineData(RoleNames.Admin, RoleNames.Owner, true)]
+    [InlineData(RoleNames.Admin, RoleNames.Owner, false)]
+    [InlineData(RoleNames.Admin, RoleNames.Manager, false)]
+    [InlineData(RoleNames.Admin, RoleNames.Renter, false)]
     [InlineData(RoleNames.Admin, RoleNames.Admin, false)]
     [InlineData(RoleNames.Manager, RoleNames.Renter, false)]
     public void CanManageAccount_follows_hierarchy(string actorRole, string targetRole, bool expected) =>

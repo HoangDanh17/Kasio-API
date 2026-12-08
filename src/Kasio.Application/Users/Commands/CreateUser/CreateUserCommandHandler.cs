@@ -1,5 +1,6 @@
 using ErrorOr;
 using Kasio.Application.Common.Interfaces;
+using Kasio.Application.Users;
 using Kasio.Contracts.User;
 using Kasio.Domain.Repositories;
 using Kasio.Domain.Roles;
@@ -24,6 +25,10 @@ public sealed class CreateUserCommandHandler(
         if (!actor.IsActive)
             return UserErrors.AccountDisabled;
 
+        // Owner/Manager/Renter đều thuộc tenant; Admin không tạo user qua endpoint này.
+        if (actor.TenantId is not { } tenantId)
+            return UserErrors.NoTenant;
+
         var actorRole = await roleRepository.GetByIdAsync(actor.RoleId, cancellationToken);
 
         if (actorRole is null)
@@ -34,9 +39,10 @@ public sealed class CreateUserCommandHandler(
         if (role is null)
             return RoleErrors.NotFound;
 
-        // BRD 3.4: Admin tạo Owner; Owner chỉ tạo được role dưới mình; không ai tạo được Platform Admin.
-        if (!RolePolicy.CanCreateAccount(actorRole.Name, role.Name))
-            return UserErrors.CannotCreateRole;
+        var roleValidation = ValidateTargetRole(actor, actorRole, role);
+
+        if (roleValidation.IsError)
+            return roleValidation.Errors;
 
         var checkExistEmail = await userRepository.GetByEmailAsync(request.Email, cancellationToken);
 
@@ -59,8 +65,32 @@ public sealed class CreateUserCommandHandler(
         if (result.IsError)
             return result.Errors;
 
+        var bound = result.Value.BindTenant(tenantId);
+
+        if (bound.IsError)
+            return bound.Errors;
+
         await userRepository.AddAsync(result.Value, cancellationToken);
 
-        return UserResponse.From(result.Value, role.Name);
+        return UserMapping.ToResponse(result.Value, role.Name);
+    }
+
+    private static ErrorOr<Success> ValidateTargetRole(User actor, Role actorRole, Role targetRole)
+    {
+        // Role tùy chỉnh phải cùng tenant với actor; role TenantID NULL chỉ hợp lệ nếu là role hệ thống.
+        if (targetRole.TenantId is null)
+        {
+            if (!RoleNames.IsSystem(targetRole.Name))
+                return RoleErrors.NotFound;
+        }
+        else if (targetRole.TenantId != actor.TenantId)
+        {
+            return RoleErrors.NotFound;
+        }
+
+        // BRD 3.4: Admin tạo Owner; Owner chỉ tạo được role dưới mình; không ai tạo được Platform Admin.
+        return RolePolicy.CanCreateAccount(actorRole.Name, targetRole.Name)
+            ? Result.Success
+            : UserErrors.CannotCreateRole;
     }
 }

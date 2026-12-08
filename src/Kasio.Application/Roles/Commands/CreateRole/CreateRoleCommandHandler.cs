@@ -23,10 +23,15 @@ public sealed class CreateRoleCommandHandler(
         if (actor.IsError)
             return actor.Errors;
 
+        // Owner phải thuộc tenant; chặn Owner "mồ côi" tạo role toàn cục.
+        if (actor.Value.TenantId is not { } tenantId)
+            return UserErrors.NoTenant;
+
         if (RoleNames.IsSystem(request.Name))
             return RoleErrors.SystemRole;
 
-        var existingRole = await roleRepository.GetByNameAsync(request.Name, cancellationToken);
+        var existingRole = await roleRepository.GetByNameForTenantAsync(
+            request.Name, tenantId, cancellationToken);
 
         if (existingRole is not null)
             return RoleErrors.AlreadyExists;
@@ -44,7 +49,7 @@ public sealed class CreateRoleCommandHandler(
         if (granted.IsError)
             return granted.Errors;
 
-        var roleResult = Role.Create(request.Name);
+        var roleResult = Role.Create(request.Name, tenantId);
 
         if (roleResult.IsError)
             return roleResult.Errors;

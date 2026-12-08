@@ -1,4 +1,5 @@
 using ErrorOr;
+using Kasio.Application.Users;
 using Kasio.Contracts.User;
 using Kasio.Domain.Repositories;
 using Kasio.Domain.Users;
@@ -20,6 +21,6 @@ public sealed class GetMeQueryHandler(
 
         var role = await roleRepository.GetByIdAsync(user.RoleId, cancellationToken);
 
-        return UserResponse.From(user, role?.Name ?? string.Empty);
+        return UserMapping.ToResponse(user, role?.Name ?? string.Empty);
     }
 }

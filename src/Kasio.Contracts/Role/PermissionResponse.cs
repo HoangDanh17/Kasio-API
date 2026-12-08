@@ -4,5 +4,6 @@ public record PermissionResponse(
     Guid Id,
     string Name,
     string Group,
-    bool IsSensitive
+    bool IsSensitive,
+    bool OwnerReserved
 );

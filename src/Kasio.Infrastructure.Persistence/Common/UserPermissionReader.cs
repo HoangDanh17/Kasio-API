@@ -43,38 +43,39 @@ public sealed class UserPermissionReader(KasioDbContext db) : IUserPermissionRea
         if (user is null)
             return (null, false);
 
-        var all = await db.Permissions.AsNoTracking()
-            .Select(p => new { p.Id, p.Name })
+        // Một query duy nhất cho toàn bộ quyền: FromRole + override được dịch thành
+        // EXISTS/subquery, thay vì 3 query riêng như trước.
+        var rows = await db.Permissions.AsNoTracking()
+            .Select(p => new
+            {
+                p.Id,
+                p.Name,
+                FromRole = db.Roles
+                    .Where(r => r.Id == user.RoleId)
+                    .SelectMany(r => r.Permissions)
+                    .Any(rp => rp.Id == p.Id),
+                Override = db.Set<UserPermission>()
+                    .Where(up => up.UserId == userId && up.PermissionId == p.Id)
+                    .Select(up => (bool?)up.IsGranted)
+                    .FirstOrDefault()
+            })
+            .OrderBy(row => row.Name)
             .ToListAsync(cancellationToken);
 
-        var rolePermissionIds = (await db.Roles.AsNoTracking()
-                .Where(r => r.Id == user.RoleId)
-                .SelectMany(r => r.Permissions)
-                .Select(p => p.Id)
-                .ToListAsync(cancellationToken))
-            .ToHashSet();
-
-        var overrides = (await db.Set<UserPermission>().AsNoTracking()
-                .Where(up => up.UserId == userId)
-                .Select(up => new { up.PermissionId, up.IsGranted })
-                .ToListAsync(cancellationToken))
-            .ToDictionary(x => x.PermissionId, x => x.IsGranted);
-
-        var states = all
-            .OrderBy(p => p.Name, StringComparer.Ordinal)
-            .Select(p =>
+        var states = rows
+            .Select(row =>
             {
-                var fromRole = rolePermissionIds.Contains(p.Id);
-                var hasOverride = overrides.TryGetValue(p.Id, out var isGranted);
+                var hasOverride = row.Override is not null;
+                var isGranted = row.Override.GetValueOrDefault();
 
                 var setting = !hasOverride ? "Inherit" : isGranted ? "Allow" : "Deny";
-                var hasPermission = hasOverride ? isGranted : fromRole;
+                var hasPermission = row.Override ?? row.FromRole;
 
                 return new UserPermissionStateResponse(
-                    p.Id.Value,
-                    p.Name,
-                    PermissionCatalog.DisplayNames.GetValueOrDefault(p.Name, p.Name),
-                    fromRole,
+                    row.Id.Value,
+                    row.Name,
+                    PermissionCatalog.DisplayNames.GetValueOrDefault(row.Name, row.Name),
+                    row.FromRole,
                     setting,
                     hasPermission);
             })

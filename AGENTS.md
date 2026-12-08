@@ -8,8 +8,9 @@ Kasio là ASP.NET Core **.NET 10** (C# 14) DDD API với write/read split. Các 
 `Kasio.Infrastructure.Persistence.ReadModel`, `Kasio.Infrastructure.Cache`, host `Kasio.Api`.
 Hạ tầng local: `docker-compose.yml` (PostgreSQL 17, MongoDB 8, Redis 7.4, RabbitMQ 4.1).
 
-Trạng thái hiện tại (2026-11-27): **build xanh, 38 unit test pass**. Đã có đầy đủ
-auth (JWT + refresh token Redis), quản trị user/role/permission, EF migration, CAP outbox.
+Trạng thái hiện tại (2026-12-06): **build xanh, 84 unit test pass**. Đã có đầy đủ
+auth (JWT + refresh token Redis), quản trị user/role/permission, tenant/property/room, lease
+(template, invitation, PDF, renew/terminate), EF migration, CAP outbox + audit consumer.
 Read model Mongo mới chỉ đăng ký client — chưa có collection/handler.
 
 ## Architecture & Data Flow
@@ -90,21 +91,22 @@ Quy tắc phân quyền đang áp dụng (BRD):
 - **BR-48**: `staff.manage` và `tenant.settings.write` chỉ thuộc Owner, không cấp qua role tùy chỉnh.
 - **§10**: quyền `platform.*` không gán cho tenant.
 - `RolePolicy.CanCreateAccount`: Admin → chỉ Owner; Owner → role dưới mình; không ai tạo `admin`.
-- `RolePolicy.CanManageAccount`: dùng cho gán role và soft delete.
+- `RolePolicy.CanManageAccount`: chỉ Owner quản lý role dưới mình; Admin không có `staff.manage`
+  nên không quản lý staff tenant qua API tenant.
 - `PermissionGrantPolicy.Check`: một chỗ duy nhất cho 3 luật trên.
 
 ## Key Directories
 
 | Path | Nội dung |
 | --- | --- |
-| `host/Kasio.Api` | `Program.cs`, `Controllers/` (Auth, Users, Roles, Permissions, `ApiController` base), `Authorization/`, `Health/`, `appsettings*.json`, launch profile (5080) |
-| `src/Kasio.Domain` | Base types, aggregates, events, `RolePolicy`, `PermissionGrantPolicy`, repository interfaces |
-| `src/Kasio.Contracts` | DTO công khai (Auth, User, Role, `PagedResponse`) |
+| `host/Kasio.Api` | `Program.cs`, `Controllers/` (Auth, Users, Roles, Permissions, Tenants, Properties, Rooms, Leases, LeaseTemplates, platform), `Authorization/`, `Health/`, `appsettings*.json`, launch profile (5080) |
+| `src/Kasio.Domain` | Base types, aggregates (User, Role, Tenant, Property, Room, Lease, LeaseTemplate), events, `RolePolicy`, `TenantAccessPolicy`, `PermissionGrantPolicy`, repository interfaces |
+| `src/Kasio.Contracts` | DTO công khai (Auth, User, Role, Tenant, Property, Room, Lease, `PagedResponse`) |
 | `src/Kasio.Application` | Handlers/validators theo feature, `Common/Behaviors`, `Common/Interfaces`, `Common/Messaging` |
-| `src/Kasio.Infrastructure.Persistence` | `KasioDbContext`, configurations, repositories, `UnitOfWork`, `UserPermissionReader`, seeders, `Security/` (JWT, BCrypt), `Messaging/CapEventPublisher`, `Migrations/` |
+| `src/Kasio.Infrastructure.Persistence` | `KasioDbContext`, configurations, repositories, `UnitOfWork`, `UserPermissionReader`, seeders, `Security/` (JWT, BCrypt), `Messaging/CapEventPublisher`, `Auditing/`, `Migrations/` |
 | `src/Kasio.Infrastructure.Cache` | `RedisConnection` (ConnectAsync một lần), `RedisRefreshTokenStore` |
 | `src/Kasio.Infrastructure.Persistence.ReadModel` | Chỉ `DependencyInjection` (Mongo client/database) |
-| `tests/Kasio.UnitTests` | 5 test class, 38 test |
+| `tests/Kasio.UnitTests` | 14 test class, 84 test |
 | `Makefile` | Generator scaffold — **lỗi thời**, xem Known Gaps |
 
 ## Development Commands
@@ -174,6 +176,14 @@ chỉ bật ở Development → tự migrate + seed permission/role/admin khi kh
   map trong `OnModelCreating`.
 - **Outbox:** `UnitOfWork.SaveChangesAsync` publish domain event qua CAP trong cùng transaction; chỉ
   clear event sau khi `SaveChanges` thành công. Seeder clear event trước khi lưu (CAP chưa chạy).
+- **Refresh token chống hồi sinh:** `RevokeAllAsync` tăng `rt:epoch:{userId}` và xoá token trong **một**
+  script Lua nguyên tử; `IssueAsync` chỉ ghi khi epoch khớp epoch lúc `ConsumeAsync` (script Lua).
+  Vì thế refresh đang bay (đã consume, chưa issue) không tạo được phiên mới sau logout-all/dùng lại token.
+- **Phiên có hạn tuyệt đối:** value `rt:{hash}` là `{userId}|{sessionExpiresAtMs}`; mỗi rotation cấp
+  TTL = `min(Jwt:RefreshTokenExpiryDays, thời gian còn lại)` và từ chối khi phiên đã hết. Chuỗi rotation
+  không thể sống quá `Jwt:RefreshTokenMaxSessionDays` (30 ngày). Set `rt:user:{id}` luôn giữ TTL =
+  `RefreshTokenExpiryDays`, **không** co theo token ngắn — nếu co, set biến mất khi token khác còn sống
+  và `RevokeAll` không xoá được chúng.
 - **Analyzers là build blocker:** `TreatWarningsAsErrors`, `AnalysisLevel latest`,
   `Meziantou.Analyzer`. Hay gặp: MA0006 (`string.Equals` thay `==`), MA0011 (`ToLower` cần culture —
   tránh dùng trong LINQ to EF), MA0048 (một public type mỗi file, tên file = tên type),
@@ -182,7 +192,7 @@ chỉ bật ở Development → tự migrate + seed permission/role/admin khi kh
 
 ## Testing
 
-xUnit 2.9.3 + `Microsoft.NET.Test.Sdk` 17.14.2. 5 test class, 38 test, không cần hạ tầng:
+xUnit 2.9.3 + `Microsoft.NET.Test.Sdk` 17.14.2. 14 test class, 84 test, không cần hạ tầng:
 
 ```bash
 dotnet test Kasio.sln -c Debug --nologo
@@ -206,16 +216,23 @@ project riêng nếu cần, đừng phá ranh giới này.
   (`src/Kasio.Application/Kasio.Application.csproj:5`) và trả DTO Contracts trực tiếp;
   `Kasio.Infrastructure.Cache` tham chiếu `Persistence` + `ReadModel` để dùng `JwtOptions`.
   Sửa cần tách DTO nội bộ + Mapperly ở Api, và chuyển `JwtOptions` ra project dùng chung.
-- **Chưa có tenant/membership/property scope** (BRD 3.2). RBAC hiện chỉ theo thứ hạng role, nên
-  chưa cách ly dữ liệu giữa các Owner.
-- **Chưa có audit log** (BRD 11.1/AC-ADT-01). Domain event đã phát nhưng không có consumer ghi audit.
+- **Chưa có tenant membership/property scope** (BRD 3.2). `Role` đã tenant-scoped, nhưng chưa có
+  membership/property-level scope; RBAC vẫn theo thứ hạng role.
+- **Audit log:** domain event nhạy cảm được CAP subscriber ghi vào bảng PostgreSQL `AuditLogs`
+  (actor qua CAP header, message id chống trùng). Chưa audit login success/failure.
 - **Credential trong `appsettings.json`** (xem mục Configuration).
 - **Health check chỉ phủ Postgres/Mongo/Redis.** RabbitMQ/CAP không được probe; `/health/ready`
-  chưa trả chi tiết khi Redis chết ở tầng auth (auth vẫn 500, không phải 503). Lần probe đầu tạo
-  multiplexer Redis mới (~2s), các lần sau ~2-4ms.
-- **Không có rate limit / account lock**; role `user.create` không giới hạn tần suất.
+  chưa trả chi tiết khi Redis chết. Redis chết: refresh/login/logout trả 503
+  (`Session.StoreUnavailable`), không còn 500; lần probe đầu tạo multiplexer Redis mới (~2s).
+- **Login protection:** rate limit 5/phút/IP và 10/phút/tài khoản, khóa tài khoản 10 lần/15 phút dùng Redis;
+  Lua cho `INCR` + `PEXPIRE`/`SET` nguyên tử, key băm HMAC-SHA256 (`LoginProtection:HashSecret`).
+  Redis lỗi thì bỏ qua để không chặn nhầm; `user.create` vẫn chưa giới hạn tần suất.
 - **`Phone` chưa unique** dù BRD 3.2 nói định danh bằng email **hoặc** số điện thoại.
-- **Access token 60 phút, refresh 7 ngày**; BRD NFR-SEC-03 ghi 15 phút / 30 ngày.
+- **Reverse proxy:** đặt `ForwardedHeaders:Enabled=true` + `ForwardedHeaders:KnownProxies` để rate
+  limit login lấy đúng IP; chỉ các proxy được cấu hình mới được tin.
+- **Access token 15 phút** (khớp BRD NFR-SEC-03); logout/logout-all chỉ thu hồi refresh token,
+  access token hết hạn theo TTL. Refresh TTL trượt 7 ngày nhưng phiên có hạn tuyệt đối 30 ngày
+  (`Jwt:RefreshTokenMaxSessionDays`) — hết hạn thì phải đăng nhập lại.
 - **Read model trống:** mới có `IMongoClient`/`IMongoDatabase`; chưa có collection, `$jsonSchema`,
   index hay consumer CAP. Query handler hiện đọc thẳng PostgreSQL (trái BR-50, chưa có read model).
 - **Hangfire chưa wire** (`Hangfire.AspNetCore`/`Hangfire.PostgreSql` chỉ tham chiếu). CAP đã wire.

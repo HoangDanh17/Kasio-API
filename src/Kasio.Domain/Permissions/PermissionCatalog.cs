@@ -74,6 +74,8 @@ public static class PermissionCatalog
 
     // Platform Admin
     public const string PlatformOwnerManage = "platform.owner.manage";
+    public const string PlatformPropertyManage = "platform.property.manage";
+    public const string PlatformPermissionManage = "platform.permission.manage";
     public const string PlatformListingModerate = "platform.listing.moderate";
     public const string PlatformLeaseTemplateManage = "platform.lease.template.manage";
     public const string PlatformSupportAccess = "platform.support.access";
@@ -91,54 +93,56 @@ public static class PermissionCatalog
         new(RoleDelete, "Vai trò", "Xóa vai trò", false),
         new(PermissionRead, "Quyền", "Xem quyền", false),
 
-        new(TenantSettingsRead, "Tenant", "Xem cấu hình tenant", false),
-        new(TenantSettingsWrite, "Tenant", "Sửa cấu hình tenant", false),
-        new(StaffManage, "Tenant", "Mời/xóa/khóa Staff, gán role", true),
+        new(TenantSettingsRead, "Nhà trọ", "Xem cấu hình nhà trọ", false),
+        new(TenantSettingsWrite, "Nhà trọ", "Sửa cấu hình nhà trọ", false),
+        new(StaffManage, "Nhà trọ", "Quản lý nhân sự", true),
 
-        new(PropertyRead, "Property", "Xem Property", false),
-        new(PropertyWrite, "Property", "Tạo/sửa/lưu trữ Property", false),
-        new(RoomRead, "Room", "Xem Room", false),
-        new(RoomWrite, "Room", "Tạo/sửa/lưu trữ Room", false),
+        new(PropertyRead, "Cơ sở", "Xem cơ sở", false),
+        new(PropertyWrite, "Cơ sở", "Tạo, sửa hoặc lưu trữ cơ sở", false),
+        new(RoomRead, "Phòng", "Xem phòng", false),
+        new(RoomWrite, "Phòng", "Tạo, sửa hoặc lưu trữ phòng", false),
 
         new(TariffRead, "Tài chính", "Xem bảng giá", false),
         new(TariffWrite, "Tài chính", "Sửa bảng giá", true),
 
-        new(ListingRead, "Tin đăng", "Xem tin của tenant", false),
-        new(ListingWrite, "Tin đăng", "Tạo/sửa/gửi tin", false),
+        new(ListingRead, "Tin đăng", "Xem tin đăng", false),
+        new(ListingWrite, "Tin đăng", "Tạo, sửa hoặc gửi tin đăng", false),
 
         new(LeaseRead, "Hợp đồng", "Xem hợp đồng", false),
         new(LeaseCreate, "Hợp đồng", "Tạo hợp đồng", false),
         new(LeaseRenew, "Hợp đồng", "Gia hạn hợp đồng trên cùng Lease", false),
-        new(LeaseTemplateManage, "Hợp đồng", "Tạo/sửa/ngừng hợp đồng mẫu của tenant", false),
+        new(LeaseTemplateManage, "Hợp đồng", "Quản lý mẫu hợp đồng", false),
         new(LeaseTerminate, "Hợp đồng", "Chấm dứt hợp đồng", true),
 
         new(DocumentCccdView, "Tài liệu", "Xem ảnh CCCD", true),
 
         new(ConditionRead, "Biên bản", "Xem biên bản", false),
-        new(ConditionWrite, "Biên bản", "Tạo/sửa biên bản", false),
+        new(ConditionWrite, "Biên bản", "Tạo hoặc sửa biên bản", false),
 
         new(MeterRead, "Điện nước", "Xem chỉ số", false),
-        new(MeterWrite, "Điện nước", "Nhập/sửa chỉ số", false),
+        new(MeterWrite, "Điện nước", "Nhập hoặc sửa chỉ số", false),
 
         new(InvoiceRead, "Hóa đơn", "Xem hóa đơn", false),
-        new(InvoiceCreate, "Hóa đơn", "Phát hành/void hóa đơn", false),
-        new(PaymentConfirm, "Hóa đơn", "Xác nhận/từ chối thanh toán", true),
+        new(InvoiceCreate, "Hóa đơn", "Tạo hoặc hủy hóa đơn", false),
+        new(PaymentConfirm, "Hóa đơn", "Xác nhận thanh toán", true),
 
-        new(TicketRead, "Ticket", "Xem ticket", false),
-        new(TicketUpdate, "Ticket", "Cập nhật/trả lời ticket", false),
+        new(TicketRead, "Hỗ trợ", "Xem yêu cầu hỗ trợ", false),
+        new(TicketUpdate, "Hỗ trợ", "Cập nhật hoặc trả lời yêu cầu", false),
 
-        new(NotificationSend, "Thông báo", "Gửi thông báo Property", false),
+        new(NotificationSend, "Thông báo", "Gửi thông báo cho cơ sở", false),
 
-        new(AuditRead, "Audit", "Xem audit tenant", false),
+        new(AuditRead, "Nhật ký", "Xem nhật ký hoạt động", false),
 
-        new(PlatformOwnerManage, "Platform", "Khóa/mở Owner", true),
-        new(PlatformListingModerate, "Platform", "Duyệt/từ chối tin", true),
-        new(PlatformLeaseTemplateManage, "Platform", "Tạo/sửa/ngừng hợp đồng mẫu hệ thống", true),
-        new(PlatformSupportAccess, "Platform", "Support access có lý do", true),
+        new(PlatformOwnerManage, "Nền tảng", "Khóa hoặc mở chủ trọ", true),
+        new(PlatformPropertyManage, "Nền tảng", "Tạo nhà trọ và cơ sở", true),
+        new(PlatformPermissionManage, "Nền tảng", "Quản lý quyền quản trị viên", true),
+        new(PlatformListingModerate, "Nền tảng", "Duyệt tin đăng", true),
+        new(PlatformLeaseTemplateManage, "Nền tảng", "Quản lý mẫu hợp đồng hệ thống", true),
+        new(PlatformSupportAccess, "Nền tảng", "Truy cập hỗ trợ có lý do", true),
     ];
 
-    public static readonly IReadOnlyDictionary<string, PermissionDefinition> ByCode =
-        Definitions.ToDictionary(definition => definition.Code, StringComparer.Ordinal);
+    //public static readonly IReadOnlyDictionary<string, PermissionDefinition> ByCode =
+    //    Definitions.ToDictionary(definition => definition.Code, StringComparer.Ordinal);
 
     public static readonly IReadOnlyDictionary<string, string> DisplayNames =
         Definitions.ToDictionary(
@@ -156,8 +160,19 @@ public static class PermissionCatalog
     public static readonly IReadOnlySet<string> OwnerOnly = new HashSet<string>(StringComparer.Ordinal)
     {
         StaffManage,
-        TenantSettingsWrite
+        TenantSettingsWrite,
+        UserCreate,
+        UserUpdate,
+        UserDelete,
+        RoleCreate,
+        RoleUpdate,
+        RoleDelete,
+        PaymentConfirm,
+        DocumentCccdView
     };
+
+    /// <summary>Quyền chủ trọ giữ riêng; không cấp cho nhân sự qua ghi đè tài khoản.</summary>
+    public static bool IsOwnerReserved(string code) => OwnerOnly.Contains(code);
 
     /// <summary>
     /// ID xác định theo mã quyền để seed idempotent và khớp giữa các môi trường.

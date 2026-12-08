@@ -1,6 +1,9 @@
+using Kasio.Api.RateLimiting;
 using Kasio.Application.Auths.Commands.Login;
 using Kasio.Application.Auths.Commands.Logout;
 using Kasio.Application.Auths.Commands.RefreshToken;
+using Kasio.Application.Auths.Commands.RequestRenterOtp;
+using Kasio.Application.Auths.Commands.VerifyRenterOtp;
 using Kasio.Application.Auths.Queries.GetMe;
 using Kasio.Application.Permissions.Queries.GetUserPermissions;
 using Kasio.Contracts.Auth;
@@ -14,10 +17,32 @@ namespace Kasio.Api.Controllers;
 public sealed class AuthController(ISender mediator) : ApiController
 {
     [AllowAnonymous]
+    [RateLimitLogin]
     [HttpPost("login")]
     public async Task<IActionResult> Login(LoginRequest request, CancellationToken ct)
     {
         var result = await mediator.Send(new LoginCommand(request.Email, request.Password), ct);
+        return Ok(result);
+    }
+
+    [AllowAnonymous]
+    [RateLimitLogin]
+    [HttpPost("renter/otp/request")]
+    public async Task<IActionResult> RequestRenterOtp(
+        RequestRenterOtpRequest request, CancellationToken ct)
+    {
+        var result = await mediator.Send(new RequestRenterOtpCommand(request.Email), ct);
+        return result.Match(value => Accepted(value), errors => Problem(errors));
+    }
+
+    [AllowAnonymous]
+    [RateLimitLogin]
+    [HttpPost("renter/otp/verify")]
+    public async Task<IActionResult> VerifyRenterOtp(
+        VerifyRenterOtpRequest request, CancellationToken ct)
+    {
+        var result = await mediator.Send(
+            new VerifyRenterOtpCommand(request.Email, request.Code), ct);
         return Ok(result);
     }
 
@@ -66,7 +91,7 @@ public sealed class AuthController(ISender mediator) : ApiController
         if (CurrentUserId is not { } userId)
             return Unauthorized();
 
-        var result = await mediator.Send(new GetUserPermissionsQuery(userId), ct);
+        var result = await mediator.Send(new GetUserPermissionsQuery(userId, userId), ct);
         return Ok(result);
     }
 }

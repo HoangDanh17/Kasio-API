@@ -1,14 +1,21 @@
+using System.Net;
 using System.Text;
 using Kasio.Api.Authorization;
+using Kasio.Api.Errors;
 using Kasio.Api.Health;
+using Kasio.Api.RateLimiting;
+using Kasio.Api.Security;
 using Kasio.Application;
+using Kasio.Application.Common.Interfaces;
 using Kasio.Infrastructure.Cache;
+using Kasio.Infrastructure.Cache.Store;
 using Kasio.Infrastructure.Persistence;
 using Kasio.Infrastructure.Persistence.ReadModel;
 using Kasio.Infrastructure.Persistence.Security;
 using Kasio.Infrastructure.Persistence.Seeders;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using MongoDB.Driver;
@@ -30,6 +37,9 @@ try
 
     builder.Services.AddControllers();
     builder.Services.AddProblemDetails();
+    builder.Services.AddExceptionHandler<DbUpdateConcurrencyExceptionHandler>();
+    builder.Services.AddHttpContextAccessor();
+    builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
     builder.Services.AddOpenApi(options =>
     {
         options.AddDocumentTransformer((document, _, _) =>
@@ -63,7 +73,15 @@ try
     builder.Services.AddCache(builder.Configuration);
     builder.Services.AddReadModel(builder.Configuration);
 
-    // Readiness kiểm tra hạ tầng thật; liveness không phụ thuộc gì (xem MapHealthChecks bên dưới).
+    builder.Services
+        .AddOptions<LoginProtectionOptions>()
+        .Bind(builder.Configuration.GetSection(LoginProtectionOptions.SectionName))
+        .Validate(
+            options => !string.IsNullOrWhiteSpace(options.HashSecret)
+                       && Encoding.UTF8.GetByteCount(options.HashSecret) >= 32,
+            "LoginProtection:HashSecret phải dài ít nhất 32 byte.")
+        .ValidateOnStart();
+
     var writeDbConnection = builder.Configuration.GetConnectionString("WriteDb")
         ?? throw new InvalidOperationException("Thiếu ConnectionStrings:WriteDb.");
     var redisConnection = builder.Configuration.GetConnectionString("Redis")
@@ -101,6 +119,26 @@ try
             };
         });
 
+    var forwardedHeadersEnabled = builder.Configuration.GetValue("ForwardedHeaders:Enabled", false);
+
+    if (forwardedHeadersEnabled)
+    {
+        builder.Services.Configure<ForwardedHeadersOptions>(options =>
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            options.ForwardLimit = builder.Configuration.GetValue("ForwardedHeaders:ForwardLimit", 1);
+
+            // Chỉ tin proxy được cấu hình; không tự động tin mọi X-Forwarded-For.
+            foreach (var proxy in builder.Configuration
+                         .GetSection("ForwardedHeaders:KnownProxies")
+                         .Get<string[]>() ?? [])
+            {
+                if (IPAddress.TryParse(proxy, out var address))
+                    options.KnownProxies.Add(address);
+            }
+        });
+    }
+
     builder.Services.AddCors(options =>
     {
         options.AddPolicy("AllowCors", policy =>
@@ -119,11 +157,14 @@ try
     if (app.Configuration.GetValue("Database:MigrateOnStartup", false))
         await app.MigrateAndSeedAsync();
 
-    app.UseCors("AllowCors");
+    if (forwardedHeadersEnabled)
+        app.UseForwardedHeaders();
 
+    app.UseCors("AllowCors");
     app.UseSerilogRequestLogging();
     app.UseExceptionHandler();
     app.UseStatusCodePages();
+    app.UseMiddleware<LoginRateLimitMiddleware>();
     app.UseAuthentication();
     app.UseAuthorization();
 

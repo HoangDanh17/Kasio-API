@@ -1,4 +1,5 @@
 using ErrorOr;
+using Kasio.Application.Roles;
 using Kasio.Contracts.Role;
 using Kasio.Domain.Repositories;
 using MediatR;
@@ -12,7 +13,7 @@ public sealed class GetAllPermissionQueryHandler(
     {
         var permissions = await permissionRepository.GetAllAsync(cancellationToken);
         return permissions
-            .Select(p => new PermissionResponse(p.Id.Value, p.Name, p.Group, p.IsSensitive))
+            .Select(RoleMapping.ToResponse)
             .ToList();
     }
 }

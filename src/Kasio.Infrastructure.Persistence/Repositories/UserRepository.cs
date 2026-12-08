@@ -1,5 +1,7 @@
 using Kasio.Domain.Repositories;
 using Kasio.Domain.Roles;
+using Kasio.Domain.Tenants;
+using Kasio.Application.Common;
 using Kasio.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 
@@ -52,12 +54,30 @@ public sealed class UserRepository(KasioDbContext dbContext) : IUserRepository
     public Task<int> CountAsync(string? search, CancellationToken cancellationToken = default)
         => ApplySearch(dbContext.Users.AsNoTracking(), search).CountAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<User>> GetPageByTenantAsync(
+        TenantId tenantId, int page, int pageSize, string? search, CancellationToken cancellationToken = default)
+    {
+        return await ApplySearch(dbContext.Users.AsNoTracking().Where(u => u.TenantId == tenantId), search)
+            .OrderBy(u => u.FullName)
+            .ThenBy(u => u.Email)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<int> CountByTenantAsync(
+        TenantId tenantId, string? search, CancellationToken cancellationToken = default)
+        => ApplySearch(dbContext.Users.AsNoTracking().Where(u => u.TenantId == tenantId), search)
+            .CountAsync(cancellationToken);
+
     private static IQueryable<User> ApplySearch(IQueryable<User> query, string? search)
     {
         if (string.IsNullOrWhiteSpace(search))
             return query;
 
-        var term = $"%{search.Trim()}%";
-        return query.Where(u => EF.Functions.ILike(u.FullName, term) || EF.Functions.ILike(u.Email, term));
+        var term = SearchText.ContainsPattern(search);
+        return query.Where(u =>
+            EF.Functions.ILike(EF.Functions.Unaccent(u.FullName), term)
+            || EF.Functions.ILike(EF.Functions.Unaccent(u.Email), term));
     }
 }

@@ -497,6 +497,9 @@ docker-compose.override.yml
 # Serilog file sink output
 logs/
 
+# Local file storage (lease PDFs, uploaded images, renter PII)
+App_Data/
+
 # Test run artifacts
 TestResults/
 *.trx

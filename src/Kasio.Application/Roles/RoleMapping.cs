@@ -1,14 +1,28 @@
 using Kasio.Contracts.Role;
+using Kasio.Domain.Permissions;
 using Kasio.Domain.Roles;
+using Kasio.Domain.Tenants;
+using Riok.Mapperly.Abstractions;
 
 namespace Kasio.Application.Roles;
 
-internal static class RoleMapping
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+internal static partial class RoleMapping
 {
-    public static RoleResponse ToResponse(Role role) => new(
-        role.Id.Value,
-        role.Name,
-        role.Permissions
-            .Select(x => new PermissionResponse(x.Id.Value, x.Name, x.Group, x.IsSensitive))
-            .ToList());
+    public static partial RoleResponse ToResponse(Role role);
+
+    public static PermissionResponse ToResponse(Permission permission) =>
+        new(
+            permission.Id.Value,
+            permission.Name,
+            permission.Group,
+            permission.IsSensitive,
+            PermissionCatalog.IsOwnerReserved(permission.Name));
+
+    private static Guid MapRoleId(RoleId id) => id.Value;
+
+    private static Guid? MapTenantId(TenantId? tenantId) => tenantId?.Value;
+
+    private static Guid MapPermissionId(PermissionId id) => id.Value;
+
 }

@@ -23,6 +23,9 @@ public sealed class UpdateRoleCommandHandler(
         if (actor.IsError)
             return actor.Errors;
 
+        if (actor.Value.TenantId is not { } tenantId)
+            return UserErrors.NoTenant;
+
         var role = await roleRepository.GetByIdAsync(request.Id, cancellationToken);
 
         if (role is null)
@@ -31,7 +34,12 @@ public sealed class UpdateRoleCommandHandler(
         if (RoleNames.IsSystem(role.Name))
             return RoleErrors.SystemRole;
 
-        var duplicateName = await roleRepository.GetByNameAsync(request.Name, cancellationToken);
+        // Không cho tenant khác đọc/sửa role tùy chỉnh của nhau.
+        if (role.TenantId != tenantId)
+            return RoleErrors.NotFound;
+
+        var duplicateName = await roleRepository.GetByNameForTenantAsync(
+            request.Name, tenantId, cancellationToken);
 
         if (duplicateName is not null && duplicateName.Id != role.Id)
             return RoleErrors.AlreadyExists;

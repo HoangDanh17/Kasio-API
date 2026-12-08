@@ -19,7 +19,10 @@ public sealed class RolesController(ISender mediator) : ApiController
     [Authorize(Policy = PermissionCatalog.RoleRead)]
     public async Task<IActionResult> GetAll(CancellationToken ct)
     {
-        var result = await mediator.Send(new GetAllRoleQuery(), ct);
+        if (CurrentUserId is not { } actorId)
+            return Unauthorized();
+
+        var result = await mediator.Send(new GetAllRoleQuery(actorId), ct);
         return Ok(result);
     }
 
@@ -27,7 +30,10 @@ public sealed class RolesController(ISender mediator) : ApiController
     [Authorize(Policy = PermissionCatalog.RoleRead)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
     {
-        var result = await mediator.Send(new GetRoleByIdQuery(id), ct);
+        if (CurrentUserId is not { } actorId)
+            return Unauthorized();
+
+        var result = await mediator.Send(new GetRoleByIdQuery(id, actorId), ct);
         return Ok(result);
     }
 
@@ -72,7 +78,10 @@ public sealed class RolesController(ISender mediator) : ApiController
     [Authorize(Policy = PermissionCatalog.RoleDelete)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
-        var result = await mediator.Send(new DeleteRoleCommand(id), ct);
+        if (CurrentUserId is not { } actorId)
+            return Unauthorized();
+
+        var result = await mediator.Send(new DeleteRoleCommand(id, actorId), ct);
         return result.Match(_ => NoContent(), errors => Problem(errors));
     }
 }

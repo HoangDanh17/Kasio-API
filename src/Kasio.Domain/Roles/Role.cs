@@ -2,31 +2,54 @@ using ErrorOr;
 using Kasio.Domain.Common;
 using Kasio.Domain.Permissions;
 using Kasio.Domain.Roles.Events;
+using Kasio.Domain.Tenants;
 
 namespace Kasio.Domain.Roles;
 
 public sealed class Role : AggregateRoot<RoleId>
 {
     public string Name { get; private set; } = null!;
+
+    /// <summary>Null với role hệ thống; có giá trị với role tùy chỉnh của một tenant.</summary>
+    public TenantId? TenantId { get; private set; }
+
     private readonly List<Permission> _permissions = [];
     public IReadOnlyCollection<Permission> Permissions => _permissions.AsReadOnly();
 
     private Role() { }
-    private Role(RoleId id, string name)
+    private Role(RoleId id, string name, TenantId? tenantId)
     {
         Id = id;
         Name = name;
+        TenantId = tenantId;
     }
-    public static ErrorOr<Role> Create(string name)
+
+    /// <summary>Tạo role hệ thống toàn cục. Chỉ dùng cho các tên trong <see cref="RoleNames"/>.</summary>
+    public static ErrorOr<Role> Create(string name) => CreateCore(name, tenantId: null);
+
+    /// <summary>Tạo role tùy chỉnh thuộc một tenant.</summary>
+    public static ErrorOr<Role> Create(string name, TenantId tenantId) => CreateCore(name, tenantId);
+
+    public static ErrorOr<Role> CreateSystem(string name) => CreateCore(name, tenantId: null);
+
+    private static ErrorOr<Role> CreateCore(string name, TenantId? tenantId)
     {
         if (string.IsNullOrWhiteSpace(name))
             return RoleErrors.InvalidName;
 
-        var roleId = RoleId.New();
+        var normalizedName = name.Trim();
+        var isSystemName = RoleNames.IsSystem(normalizedName);
 
-        var role = new Role(roleId, name.Trim());
+        // Role hệ thống phải toàn cục; role tùy chỉnh bắt buộc thuộc một tenant.
+        if (isSystemName && tenantId is not null)
+            return RoleErrors.SystemRole;
 
-        role.RaiseDomainEvent(new RoleCreatedDomainEvent(roleId, name, DateTime.UtcNow));
+        if (!isSystemName && tenantId is null)
+            return RoleErrors.TenantRequired;
+
+        var role = new Role(RoleId.New(), normalizedName, tenantId);
+
+        role.RaiseDomainEvent(new RoleCreatedDomainEvent(role.Id, normalizedName, DateTime.UtcNow));
         return role;
     }
 
@@ -35,7 +58,13 @@ public sealed class Role : AggregateRoot<RoleId>
         if (string.IsNullOrWhiteSpace(name))
             return RoleErrors.InvalidName;
 
-        Name = name.Trim();
+        var normalizedName = name.Trim();
+
+        // Không cho role tùy chỉnh đổi tên thành role hệ thống.
+        if (RoleNames.IsSystem(normalizedName))
+            return RoleErrors.SystemRole;
+
+        Name = normalizedName;
 
         RaiseDomainEvent(new RoleUpdatedDomainEvent(Id, Name, DateTime.UtcNow));
 
@@ -46,7 +75,7 @@ public sealed class Role : AggregateRoot<RoleId>
 
     public ErrorOr<Success> AddPermission(Permission permission)
     {
-        if (_permissions.Any(p => p.Id == permission.Id))
+        if (_permissions.Exists(p => p.Id == permission.Id))
             return RoleErrors.PermissionAlreadyGranted;
 
         _permissions.Add(permission);

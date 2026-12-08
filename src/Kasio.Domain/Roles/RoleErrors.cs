@@ -35,6 +35,10 @@ public static class RoleErrors
         code: "Role.SystemRole",
         description: "Role hệ thống không thể sửa hoặc xóa.");
 
+    public static Error TenantRequired => Error.Validation(
+        code: "Role.TenantRequired",
+        description: "Role tùy chỉnh phải thuộc một tenant.");
+
     // Quy tắc cấp quyền (BRD: BR-44, BR-48, mục 10)
     public static Error OwnerOnly => Error.Forbidden(
         code: "Role.OwnerOnly",

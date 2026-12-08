@@ -14,6 +14,11 @@ public static class DependencyInjection
 
         services.AddSingleton(new RedisConnection(redis));
         services.AddSingleton<IRefreshTokenStore, RedisRefreshTokenStore>();
+        services.AddSingleton<RedisLoginAttemptStore>();
+        services.AddSingleton<ILoginAttemptStore>(provider =>
+            provider.GetRequiredService<RedisLoginAttemptStore>());
+        services.AddSingleton<IRenterOtpStore, RedisRenterOtpStore>();
+        services.AddSingleton<LoginRateLimiter>();
 
         return services;
     }

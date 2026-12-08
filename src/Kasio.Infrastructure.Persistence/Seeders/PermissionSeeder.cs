@@ -22,19 +22,11 @@ public sealed class PermissionSeeder(KasioDbContext dbContext, ILogger<Permissio
             if (byName.ContainsKey(definition.Code))
                 continue;
 
-            var created = Permission.Create(
+            dbContext.Permissions.Add(new Permission(
                 new PermissionId(PermissionCatalog.IdOf(definition.Code)),
                 definition.Code,
                 definition.Group,
-                definition.IsSensitive);
-
-            if (created.IsError)
-            {
-                throw new InvalidOperationException(
-                    $"Không tạo được quyền {definition.Code}: {created.FirstError.Description}");
-            }
-
-            dbContext.Permissions.Add(created.Value);
+                definition.IsSensitive));
             added++;
         }
 

@@ -3,4 +3,4 @@ using Kasio.Contracts.Role;
 
 namespace Kasio.Application.Roles.Queries.GetAllRole;
 
-public sealed record GetAllRoleQuery() : IQuery<IReadOnlyList<RoleResponse>>;
+public sealed record GetAllRoleQuery(Guid ActorUserId) : IQuery<IReadOnlyList<RoleResponse>>;

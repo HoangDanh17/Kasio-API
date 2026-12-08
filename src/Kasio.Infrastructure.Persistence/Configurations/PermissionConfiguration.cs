@@ -33,7 +33,5 @@ public sealed class PermissionConfiguration : IEntityTypeConfiguration<Permissio
 
         builder.HasIndex(p => p.Name).IsUnique();
         builder.HasIndex(p => p.Group);
-
-        builder.Ignore(p => p.DomainEvents);
     }
 }

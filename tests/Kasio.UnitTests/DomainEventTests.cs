@@ -34,7 +34,7 @@ public sealed class DomainEventTests
     public void Allow_raises_granted_event()
     {
         var user = NewUser();
-        var permissionId = PermissionId.New();
+        var permissionId = new PermissionId(Guid.NewGuid());
 
         user.SetPermission(permissionId, PermissionEffect.Allow);
 
@@ -48,7 +48,7 @@ public sealed class DomainEventTests
     public void Deny_raises_denied_event()
     {
         var user = NewUser();
-        var permissionId = PermissionId.New();
+        var permissionId = new PermissionId(Guid.NewGuid());
 
         user.SetPermission(permissionId, PermissionEffect.Deny);
 
@@ -61,7 +61,7 @@ public sealed class DomainEventTests
     public void Flipping_allow_to_deny_raises_denied_event()
     {
         var user = NewUser();
-        var permissionId = PermissionId.New();
+        var permissionId = new PermissionId(Guid.NewGuid());
         user.SetPermission(permissionId, PermissionEffect.Allow);
         ((IAggregateRoot)user).ClearDomainEvents();
 
@@ -75,7 +75,7 @@ public sealed class DomainEventTests
     public void Inherit_removes_override_and_raises_removed_event()
     {
         var user = NewUser();
-        var permissionId = PermissionId.New();
+        var permissionId = new PermissionId(Guid.NewGuid());
         user.SetPermission(permissionId, PermissionEffect.Allow);
         ((IAggregateRoot)user).ClearDomainEvents();
 
@@ -89,7 +89,7 @@ public sealed class DomainEventTests
     public void Repeating_same_effect_raises_nothing()
     {
         var user = NewUser();
-        var permissionId = PermissionId.New();
+        var permissionId = new PermissionId(Guid.NewGuid());
         user.SetPermission(permissionId, PermissionEffect.Allow);
         ((IAggregateRoot)user).ClearDomainEvents();
 
@@ -103,7 +103,7 @@ public sealed class DomainEventTests
     {
         var user = NewUser();
 
-        user.SetPermission(PermissionId.New(), PermissionEffect.Inherit);
+        user.SetPermission(new PermissionId(Guid.NewGuid()), PermissionEffect.Inherit);
 
         Assert.Empty(user.DomainEvents);
     }

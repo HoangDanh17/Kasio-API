@@ -5,7 +5,10 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Kasio.Infrastructure.Persistence.Common;
 
-public class UnitOfWork(KasioDbContext context, ICapPublisher capPublisher) : IUnitOfWork, IAsyncDisposable
+public class UnitOfWork(
+    KasioDbContext context,
+    ICapPublisher capPublisher,
+    ICurrentUser currentUser) : IUnitOfWork, IAsyncDisposable
 {
     private IDbContextTransaction? _transaction;
 
@@ -35,8 +38,17 @@ public class UnitOfWork(KasioDbContext context, ICapPublisher capPublisher) : IU
             {
                 foreach (var domainEvent in aggregate.DomainEvents.ToList())
                 {
+                    // CAP giữ header qua outbox/retry; audit dùng các header này.
+                    var headers = new Dictionary<string, string?>(StringComparer.Ordinal)
+                    {
+                        ["audit_message_id"] = Guid.NewGuid().ToString()
+                    };
+
+                    if (currentUser.UserId is { } actorId)
+                        headers["actor_user_id"] = actorId.ToString();
+
                     await capPublisher.PublishAsync(
-                        domainEvent.EventType, domainEvent, cancellationToken: cancellationToken);
+                        domainEvent.EventType, domainEvent, headers, cancellationToken);
                 }
             }
 

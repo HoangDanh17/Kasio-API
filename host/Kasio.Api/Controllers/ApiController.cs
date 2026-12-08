@@ -36,8 +36,9 @@ public abstract class ApiController : ControllerBase
         var error = errors[0];
         var statusCode = GetStatusCode(error.Type);
 
-        // Không lộ chi tiết lỗi nội bộ ra ngoài
+        // Không lộ chi tiết lỗi nội bộ ra ngoài; 503 là lỗi hạ tầng có thể mô tả an toàn.
         var detail = statusCode >= StatusCodes.Status500InternalServerError
+            && statusCode != StatusCodes.Status503ServiceUnavailable
             ? "Đã xảy ra lỗi không mong muốn."
             : error.Description;
 
@@ -76,6 +77,8 @@ public abstract class ApiController : ControllerBase
         StatusCodes.Status403Forbidden => "Không có quyền truy cập.",
         StatusCodes.Status404NotFound => "Không tìm thấy.",
         StatusCodes.Status409Conflict => "Xung đột dữ liệu.",
+        StatusCodes.Status429TooManyRequests => "Quá nhiều yêu cầu.",
+        StatusCodes.Status503ServiceUnavailable => "Dịch vụ tạm thời không khả dụng.",
         >= 500 => "Lỗi hệ thống.",
         _ => "Yêu cầu không hợp lệ.",
     };

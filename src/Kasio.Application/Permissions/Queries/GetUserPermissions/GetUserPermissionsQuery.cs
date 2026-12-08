@@ -3,5 +3,5 @@ using Kasio.Contracts.User;
 
 namespace Kasio.Application.Permissions.Queries.GetUserPermissions;
 
-public sealed record GetUserPermissionsQuery(Guid UserId)
+public sealed record GetUserPermissionsQuery(Guid UserId, Guid ActorUserId)
 : IQuery<IReadOnlyList<UserPermissionStateResponse>>;

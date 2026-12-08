@@ -5,6 +5,7 @@ namespace Kasio.Contracts.Role;
 public record RoleResponse(
     Guid Id,
     string Name,
+    Guid? TenantId,
     IReadOnlyList<PermissionResponse> Permissions
 )
 {

@@ -3,6 +3,7 @@ using Kasio.Application.Permissions.Queries.GetUserPermissions;
 using Kasio.Application.Users.Commands.AssignUserRole;
 using Kasio.Application.Users.Commands.CreateUser;
 using Kasio.Application.Users.Commands.DeactivateUser;
+using Kasio.Application.Users.Commands.ReactivateUser;
 using Kasio.Application.Users.Queries.GetAllUsers;
 using Kasio.Application.Users.Queries.GetUserById;
 using Kasio.Contracts.User;
@@ -24,7 +25,10 @@ public sealed class UsersController(ISender mediator) : ApiController
         [FromQuery] string? search = null,
         CancellationToken ct = default)
     {
-        var result = await mediator.Send(new GetAllUsersQuery(page, pageSize, search), ct);
+        if (CurrentUserId is not { } actorId)
+            return Unauthorized();
+
+        var result = await mediator.Send(new GetAllUsersQuery(actorId, page, pageSize, search), ct);
         return result.Match(value => Ok(value), errors => Problem(errors));
     }
 
@@ -32,7 +36,10 @@ public sealed class UsersController(ISender mediator) : ApiController
     [Authorize(Policy = PermissionCatalog.UserRead)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
     {
-        var result = await mediator.Send(new GetUserByIdQuery(id), ct);
+        if (CurrentUserId is not { } actorId)
+            return Unauthorized();
+
+        var result = await mediator.Send(new GetUserByIdQuery(id, actorId), ct);
         return result.Match(value => Ok(value), errors => Problem(errors));
     }
 
@@ -76,7 +83,10 @@ public sealed class UsersController(ISender mediator) : ApiController
     [Authorize(Policy = PermissionCatalog.UserRead)]
     public async Task<IActionResult> GetPermissions(Guid id, CancellationToken ct)
     {
-        var result = await mediator.Send(new GetUserPermissionsQuery(id), ct);
+        if (CurrentUserId is not { } actorId)
+            return Unauthorized();
+
+        var result = await mediator.Send(new GetUserPermissionsQuery(id, actorId), ct);
         return Ok(result);
     }
 
@@ -107,6 +117,19 @@ public sealed class UsersController(ISender mediator) : ApiController
             return Unauthorized();
 
         var result = await mediator.Send(new DeactivateUserCommand(id, actorId), ct);
+
+        return result.Match(_ => NoContent(), errors => Problem(errors));
+    }
+
+    /// <summary>Mở khóa tài khoản đã bị khóa, giữ nguyên vai trò và quyền.</summary>
+    [HttpPost("{id:guid}/activate")]
+    [Authorize(Policy = PermissionCatalog.UserDelete)]
+    public async Task<IActionResult> Reactivate(Guid id, CancellationToken ct)
+    {
+        if (CurrentUserId is not { } actorId)
+            return Unauthorized();
+
+        var result = await mediator.Send(new ReactivateUserCommand(id, actorId), ct);
 
         return result.Match(_ => NoContent(), errors => Problem(errors));
     }

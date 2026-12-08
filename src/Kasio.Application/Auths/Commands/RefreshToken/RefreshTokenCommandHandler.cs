@@ -21,13 +21,18 @@ public sealed class RefreshTokenCommandHandler(
             return consumed.Errors;
 
         // Nạp lại user để quyền, trạng thái khóa luôn mới
-        var user = await userRepository.GetByIdAsync(consumed.Value, cancellationToken);
+        var user = await userRepository.GetByIdAsync(consumed.Value.UserId, cancellationToken);
         if (user is null || !user.IsActive)
             return UserErrors.InvalidRefreshToken;
 
-        var accessToken = jwtTokenGenerator.Generate(user);
-        var refreshToken = await refreshTokenStore.IssueAsync(user.Id, cancellationToken);
+        // Chỉ ghi token mới khi chưa có logout-all nào xen vào giữa consume và issue,
+        // và phiên chưa hết hạn tuyệt đối
+        var issued = await refreshTokenStore.IssueAsync(consumed.Value, cancellationToken);
+        if (issued.IsError)
+            return issued.Errors;
 
-        return new TokenResponse(accessToken.Value, refreshToken, accessToken.ExpiresAtUtc);
+        var accessToken = jwtTokenGenerator.Generate(user);
+
+        return new TokenResponse(accessToken.Value, issued.Value, accessToken.ExpiresAtUtc);
     }
 }

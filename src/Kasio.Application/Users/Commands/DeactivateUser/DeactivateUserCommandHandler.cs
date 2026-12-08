@@ -1,6 +1,7 @@
 using ErrorOr;
 using Kasio.Domain.Repositories;
 using Kasio.Domain.Roles;
+using Kasio.Domain.Tenants;
 using Kasio.Domain.Users;
 using MediatR;
 
@@ -32,6 +33,9 @@ public sealed class DeactivateUserCommandHandler(
 
         if (actorRole is null)
             return RoleErrors.NotFound;
+
+        if (!TenantAccessPolicy.CanAccess(actor.TenantId, RolePolicy.IsPlatformAdmin(actorRole.Name), user.TenantId))
+            return UserErrors.NotFound;
 
         var targetRole = await roleRepository.GetByIdAsync(user.RoleId, cancellationToken);
 

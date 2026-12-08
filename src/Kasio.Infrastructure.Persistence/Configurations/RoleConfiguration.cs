@@ -1,5 +1,6 @@
 using Kasio.Domain.Permissions;
 using Kasio.Domain.Roles;
+using Kasio.Domain.Tenants;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -23,7 +24,25 @@ public sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
             .IsRequired()
             .HasMaxLength(100);
 
-        builder.HasIndex(r => r.Name).IsUnique();
+        builder.Property(r => r.TenantId)
+            .HasColumnName("TenantID")
+            .HasConversion(
+                id => id.HasValue ? id.Value.Value : (Guid?)null,
+                value => value.HasValue ? new TenantId(value.Value) : (TenantId?)null);
+
+        builder.HasIndex(r => r.TenantId);
+
+        // Role hệ thống (TenantID NULL) unique theo tên; role tùy chỉnh unique trong từng tenant.
+        // Dùng partial unique index vì Postgres coi nhiều NULL là khác nhau.
+        builder.HasIndex(r => r.Name)
+            .HasDatabaseName("IX_Roles_RoleName_System")
+            .IsUnique()
+            .HasFilter("\"TenantID\" IS NULL");
+
+        builder.HasIndex(r => new { r.TenantId, r.Name })
+            .HasDatabaseName("IX_Roles_TenantID_RoleName")
+            .IsUnique()
+            .HasFilter("\"TenantID\" IS NOT NULL");
 
         builder.HasMany(r => r.Permissions)
             .WithMany()

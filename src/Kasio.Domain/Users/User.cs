@@ -2,6 +2,7 @@ using ErrorOr;
 using Kasio.Domain.Common;
 using Kasio.Domain.Permissions;
 using Kasio.Domain.Roles;
+using Kasio.Domain.Tenants;
 using Kasio.Domain.Users.Events;
 
 namespace Kasio.Domain.Users;
@@ -9,6 +10,7 @@ namespace Kasio.Domain.Users;
 public sealed class User : AggregateRoot<UserId>
 {
     public RoleId RoleId { get; private set; }
+    public TenantId? TenantId { get; private set; }
     public string FullName { get; private set; } = null!;
     public string Email { get; private set; } = null!;
     public string PasswordHash { get; private set; } = null!;
@@ -18,6 +20,7 @@ public sealed class User : AggregateRoot<UserId>
     public DateTime Dob { get; private set; }
     public bool IsActive { get; private set; } = true;
     public DateTime CreatedAt { get; private set; }
+    public DateTime UpdatedAt { get; private set; }
     private readonly List<UserPermission> _permissions = [];
     public IReadOnlyList<UserPermission> Permissions => _permissions;
 
@@ -39,6 +42,7 @@ public sealed class User : AggregateRoot<UserId>
             ? DateTime.SpecifyKind(dob, DateTimeKind.Utc)
             : dob;
         CreatedAt = DateTime.UtcNow;
+        UpdatedAt = CreatedAt;
     }
 
     public static ErrorOr<User> Create(RoleId roleId, string fullName, string email, string passwordHash,
@@ -82,8 +86,28 @@ public sealed class User : AggregateRoot<UserId>
 
         RoleId = roleId;
         _permissions.Clear();
+        Touch();
 
         RaiseDomainEvent(new AssignUserRoleDomainEvent(Id, previousRoleId.Value, roleId, hadOverrides, DateTime.UtcNow));
+        return Result.Success;
+    }
+
+    /// <summary>Gắn user vào tenant. Một user chỉ thuộc một tenant; gọi lại cùng tenant là idempotent.</summary>
+    public ErrorOr<Success> BindTenant(TenantId tenantId)
+    {
+        if (tenantId.Value == Guid.Empty)
+            return UserErrors.InvalidTenantId;
+
+        if (TenantId == tenantId)
+            return Result.Success;
+
+        if (TenantId is not null)
+            return UserErrors.AlreadyInTenant;
+
+        TenantId = tenantId;
+        Touch();
+        RaiseDomainEvent(new UserTenantAssignedDomainEvent(Id, tenantId, DateTime.UtcNow));
+
         return Result.Success;
     }
 
@@ -94,7 +118,19 @@ public sealed class User : AggregateRoot<UserId>
             return;
 
         IsActive = false;
+        Touch();
         RaiseDomainEvent(new UserDeactivatedDomainEvent(Id, DateTime.UtcNow));
+    }
+
+    /// <summary>Mở khóa tài khoản. Idempotent: tài khoản đang hoạt động thì không làm gì.</summary>
+    public void Reactivate()
+    {
+        if (IsActive)
+            return;
+
+        IsActive = true;
+        Touch();
+        RaiseDomainEvent(new UserReactivatedDomainEvent(Id, DateTime.UtcNow));
     }
 
     /// <summary>
@@ -112,6 +148,7 @@ public sealed class User : AggregateRoot<UserId>
                 return;
 
             _permissions.Remove(existing);
+            Touch();
             RaiseDomainEvent(new UserPermissionRemovedDomainEvent(Id, permissionId, DateTime.UtcNow));
 
             return;
@@ -136,11 +173,15 @@ public sealed class User : AggregateRoot<UserId>
 
     private void RaisePermissionOverride(PermissionId permissionId, bool isGranted)
     {
+        Touch();
+
         IDomainEvent domainEvent = isGranted
             ? new UserPermissionGrantedDomainEvent(Id, permissionId, true, DateTime.UtcNow)
             : new UserPermissionDeniedDomainEvent(Id, permissionId, true, DateTime.UtcNow);
 
         RaiseDomainEvent(domainEvent);
     }
+
+    private void Touch() => UpdatedAt = DateTime.UtcNow;
 
 }

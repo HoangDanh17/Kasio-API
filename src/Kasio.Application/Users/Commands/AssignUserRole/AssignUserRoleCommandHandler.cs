@@ -1,6 +1,7 @@
 using ErrorOr;
 using Kasio.Domain.Repositories;
 using Kasio.Domain.Roles;
+using Kasio.Domain.Tenants;
 using Kasio.Domain.Users;
 using MediatR;
 
@@ -30,6 +31,17 @@ public sealed class AssignUserRoleCommandHandler(
         if (targetRole is null)
             return RoleErrors.NotFound;
 
+        // Role tùy chỉnh phải cùng tenant với actor; role TenantID NULL chỉ hợp lệ nếu là role hệ thống.
+        if (targetRole.TenantId is null)
+        {
+            if (!RoleNames.IsSystem(targetRole.Name))
+                return RoleErrors.NotFound;
+        }
+        else if (targetRole.TenantId != actor.TenantId)
+        {
+            return RoleErrors.NotFound;
+        }
+
         // Không ai gán được Platform Admin; Owner chỉ gán được role dưới mình.
         if (!RolePolicy.CanManageAccount(actorRole.Name, targetRole.Name))
             return UserErrors.CannotAssignRole;
@@ -37,6 +49,9 @@ public sealed class AssignUserRoleCommandHandler(
         var user = await userRepository.GetByIdAsync(new UserId(request.UserId), cancellationToken);
 
         if (user is null)
+            return UserErrors.NotFound;
+
+        if (!TenantAccessPolicy.CanAccess(actor.TenantId, RolePolicy.IsPlatformAdmin(actorRole.Name), user.TenantId))
             return UserErrors.NotFound;
 
         var currentRole = await roleRepository.GetByIdAsync(user.RoleId, cancellationToken);
