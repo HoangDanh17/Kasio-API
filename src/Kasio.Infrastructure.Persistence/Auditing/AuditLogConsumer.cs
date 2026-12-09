@@ -2,12 +2,17 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DotNetCore.CAP;
+using Kasio.Domain.ConditionReports.Events;
+using Kasio.Domain.Invoices.Events;
 using Kasio.Domain.Leases.Events;
+using Kasio.Domain.Listings.Events;
+using Kasio.Domain.MeterReadings.Events;
 using Kasio.Domain.Properties.Events;
 using Kasio.Domain.Roles.Events;
 using Kasio.Domain.Rooms.Events;
 using Kasio.Domain.Tenants.Events;
 using Kasio.Domain.Users.Events;
+using Kasio.Infrastructure.Persistence.ReadModelSync;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -20,6 +25,7 @@ namespace Kasio.Infrastructure.Persistence.Auditing;
 /// </summary>
 public sealed class AuditLogConsumer(
     KasioDbContext dbContext,
+    AuditLogProjector auditLogProjector,
     ILogger<AuditLogConsumer> logger) : ICapSubscribe
 {
     private const string ActorHeader = "actor_user_id";
@@ -145,27 +151,163 @@ public sealed class AuditLogConsumer(
     public Task HandleLeaseTerminated(JsonElement content, [FromCap] CapHeader header) =>
         WriteAsync(LeaseEventTypes.Terminated, content, header);
 
+    [CapSubscribe(LeaseEventTypes.EndingSoon)]
+    public Task HandleLeaseEndingSoon(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(LeaseEventTypes.EndingSoon, content, header);
+
+    [CapSubscribe(LeaseEventTypes.HandoverRecorded)]
+    public Task HandleLeaseHandoverRecorded(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(LeaseEventTypes.HandoverRecorded, content, header);
+
+    [CapSubscribe(ConditionReportEventTypes.Created)]
+    public Task HandleConditionReportCreated(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(ConditionReportEventTypes.Created, content, header);
+
+    [CapSubscribe(ConditionReportEventTypes.Updated)]
+    public Task HandleConditionReportUpdated(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(ConditionReportEventTypes.Updated, content, header);
+
+    [CapSubscribe(ConditionReportEventTypes.Submitted)]
+    public Task HandleConditionReportSubmitted(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(ConditionReportEventTypes.Submitted, content, header);
+
+    [CapSubscribe(ConditionReportEventTypes.RenterConfirmed)]
+    public Task HandleConditionReportConfirmed(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(ConditionReportEventTypes.RenterConfirmed, content, header);
+
+    [CapSubscribe(ConditionReportEventTypes.RenterDisputed)]
+    public Task HandleConditionReportDisputed(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(ConditionReportEventTypes.RenterDisputed, content, header);
+
+    [CapSubscribe(ConditionReportEventTypes.Locked)]
+    public Task HandleConditionReportLocked(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(ConditionReportEventTypes.Locked, content, header);
+
+    [CapSubscribe(InvoiceEventTypes.Created)]
+    public Task HandleInvoiceCreated(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(InvoiceEventTypes.Created, content, header);
+
+    [CapSubscribe(InvoiceEventTypes.RenterConfirmed)]
+    public Task HandleInvoiceRenterConfirmed(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(InvoiceEventTypes.RenterConfirmed, content, header);
+
+    [CapSubscribe(InvoiceEventTypes.RenterDisputed)]
+    public Task HandleInvoiceRenterDisputed(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(InvoiceEventTypes.RenterDisputed, content, header);
+
+    [CapSubscribe(InvoiceEventTypes.DisputeResponded)]
+    public Task HandleInvoiceDisputeResponded(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(InvoiceEventTypes.DisputeResponded, content, header);
+
+    [CapSubscribe(InvoiceEventTypes.DueDateExtended)]
+    public Task HandleInvoiceDueDateExtended(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(InvoiceEventTypes.DueDateExtended, content, header);
+
+    [CapSubscribe(InvoiceEventTypes.PaymentSubmitted)]
+    public Task HandleInvoicePaymentSubmitted(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(InvoiceEventTypes.PaymentSubmitted, content, header);
+
+    [CapSubscribe(InvoiceEventTypes.PaymentConfirmed)]
+    public Task HandleInvoicePaymentConfirmed(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(InvoiceEventTypes.PaymentConfirmed, content, header);
+
+    [CapSubscribe(InvoiceEventTypes.MarkedOverdue)]
+    public Task HandleInvoiceMarkedOverdue(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(InvoiceEventTypes.MarkedOverdue, content, header);
+
+    [CapSubscribe(InvoiceEventTypes.Voided)]
+    public Task HandleInvoiceVoided(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(InvoiceEventTypes.Voided, content, header);
+
+    [CapSubscribe(InvoiceEventTypes.UnconfirmedIssued)]
+    public Task HandleInvoiceUnconfirmedIssued(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(InvoiceEventTypes.UnconfirmedIssued, content, header);
+
+    [CapSubscribe(MeterReadingEventTypes.Created)]
+    public Task HandleMeterReadingCreated(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(MeterReadingEventTypes.Created, content, header);
+
+    [CapSubscribe(MeterReadingEventTypes.Updated)]
+    public Task HandleMeterReadingUpdated(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(MeterReadingEventTypes.Updated, content, header);
+
+    [CapSubscribe(MeterReadingEventTypes.Submitted)]
+    public Task HandleMeterReadingSubmitted(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(MeterReadingEventTypes.Submitted, content, header);
+
+    [CapSubscribe(MeterReadingEventTypes.Confirmed)]
+    public Task HandleMeterReadingConfirmed(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(MeterReadingEventTypes.Confirmed, content, header);
+
+    [CapSubscribe(MeterReadingEventTypes.Disputed)]
+    public Task HandleMeterReadingDisputed(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(MeterReadingEventTypes.Disputed, content, header);
+
+    [CapSubscribe(MeterReadingEventTypes.DisputeResponded)]
+    public Task HandleMeterReadingDisputeResponded(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(MeterReadingEventTypes.DisputeResponded, content, header);
+
+    [CapSubscribe(ListingEventTypes.Created)]
+    public Task HandleListingCreated(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(ListingEventTypes.Created, content, header);
+
+    [CapSubscribe(ListingEventTypes.Updated)]
+    public Task HandleListingUpdated(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(ListingEventTypes.Updated, content, header);
+
+    [CapSubscribe(ListingEventTypes.Approved)]
+    public Task HandleListingApproved(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(ListingEventTypes.Approved, content, header);
+
+    [CapSubscribe(ListingEventTypes.Rejected)]
+    public Task HandleListingRejected(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(ListingEventTypes.Rejected, content, header);
+
+    [CapSubscribe(ListingEventTypes.Closed)]
+    public Task HandleListingClosed(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(ListingEventTypes.Closed, content, header);
+
+    [CapSubscribe(ViewingRequestEventTypes.Created)]
+    public Task HandleViewingRequestCreated(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(ViewingRequestEventTypes.Created, content, header);
+
+    [CapSubscribe(ViewingRequestEventTypes.StatusChanged)]
+    public Task HandleViewingRequestStatusChanged(JsonElement content, [FromCap] CapHeader header) =>
+        WriteAsync(ViewingRequestEventTypes.StatusChanged, content, header);
+
     private async Task WriteAsync(string eventType, JsonElement content, CapHeader header)
     {
         var payload = content.GetRawText();
         var messageId = GetHeader(header, MessageIdHeader) ?? Hash(eventType, payload);
 
-        // CAP là at-least-once: chống ghi trùng khi message được retry.
-        if (await dbContext.AuditLogs.AnyAsync(log => log.MessageId == messageId).ConfigureAwait(false))
+        // CAP là at-least-once: chống ghi trùng khi message được retry; nhưng vẫn phải
+        // đảm bảo projection Mongo đã có, phòng trường hợp lần trước ghi PG xong rồi lỗi Mongo.
+        var existing = await dbContext.AuditLogs
+            .AsNoTracking()
+            .FirstOrDefaultAsync(log => log.MessageId == messageId)
+            .ConfigureAwait(false);
+
+        if (existing is not null)
+        {
+            await auditLogProjector.ProjectAsync(existing).ConfigureAwait(false);
             return;
+        }
 
         var actorUserId = GetHeader(header, ActorHeader) ?? GetActorFromContent(content);
 
-        dbContext.AuditLogs.Add(new AuditLog(
+        var log = new AuditLog(
             messageId,
             eventType,
             actorUserId,
             payload,
-            DateTime.UtcNow));
+            DateTime.UtcNow);
+
+        dbContext.AuditLogs.Add(log);
 
         try
         {
             await dbContext.SaveChangesAsync().ConfigureAwait(false);
+            await auditLogProjector.ProjectAsync(log).ConfigureAwait(false);
         }
         catch (DbUpdateException exception) when (IsUniqueViolation(exception))
         {

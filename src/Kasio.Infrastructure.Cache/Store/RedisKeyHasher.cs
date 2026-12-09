@@ -4,7 +4,7 @@ using System.Text;
 namespace Kasio.Infrastructure.Cache.Store;
 
 /// <summary>Băm key Redis bằng HMAC-SHA256, không lưu IP/email thô.</summary>
-internal static class RedisKeyHasher
+public static class RedisKeyHasher
 {
     public static string Hash(string secret, string value)
     {

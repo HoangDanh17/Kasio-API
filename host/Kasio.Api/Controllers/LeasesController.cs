@@ -1,3 +1,4 @@
+using Kasio.Application.ConditionReports.Commands;
 using Kasio.Application.Leases.Commands.CancelLease;
 using Kasio.Application.Leases.Commands.ConfirmLease;
 using Kasio.Application.Leases.Commands.CreateLease;
@@ -145,5 +146,16 @@ public sealed class LeasesController(ISender mediator) : ApiController
             new CancelLeaseCommand(id, request.Reason, actorId), ct);
 
         return result.Match(value => Ok(value), errors => Problem(errors));
+    }
+
+    [HttpPost("{id:guid}/handover")]
+    [Authorize(Policy = PermissionCatalog.ConditionWrite)]
+    public async Task<IActionResult> RecordHandover(Guid id, CancellationToken ct)
+    {
+        if (CurrentUserId is not { } actorId)
+            return Unauthorized();
+
+        var result = await mediator.Send(new RecordLeaseHandoverCommand(id, actorId), ct);
+        return result.Match(_ => NoContent(), errors => Problem(errors));
     }
 }

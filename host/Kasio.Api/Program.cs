@@ -1,5 +1,8 @@
 using System.Net;
 using System.Text;
+using Hangfire;
+using Hangfire.Dashboard;
+using Hangfire.PostgreSql;
 using Kasio.Api.Authorization;
 using Kasio.Api.Errors;
 using Kasio.Api.Health;
@@ -10,6 +13,7 @@ using Kasio.Application.Common.Interfaces;
 using Kasio.Infrastructure.Cache;
 using Kasio.Infrastructure.Cache.Store;
 using Kasio.Infrastructure.Persistence;
+using Kasio.Infrastructure.Persistence.Jobs;
 using Kasio.Infrastructure.Persistence.ReadModel;
 using Kasio.Infrastructure.Persistence.Security;
 using Kasio.Infrastructure.Persistence.Seeders;
@@ -72,6 +76,7 @@ try
     builder.Services.AddPermissionAuthorization();
     builder.Services.AddCache(builder.Configuration);
     builder.Services.AddReadModel(builder.Configuration);
+    builder.Services.AddScoped<Kasio.Api.ReadModel.ReadModelRebuilder>();
 
     builder.Services
         .AddOptions<LoginProtectionOptions>()
@@ -86,6 +91,19 @@ try
         ?? throw new InvalidOperationException("Thiếu ConnectionStrings:WriteDb.");
     var redisConnection = builder.Configuration.GetConnectionString("Redis")
         ?? throw new InvalidOperationException("Thiếu ConnectionStrings:Redis.");
+
+    var hangfireEnabled = builder.Configuration.GetValue("Hangfire:Enabled", true);
+
+    if (hangfireEnabled)
+    {
+        builder.Services.AddHangfire(configuration => configuration
+            .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+            .UseSimpleAssemblyNameTypeSerializer()
+            .UseRecommendedSerializerSettings()
+            .UsePostgreSqlStorage(options => options.UseNpgsqlConnection(writeDbConnection)));
+
+        builder.Services.AddHangfireServer();
+    }
 
     builder.Services.AddHealthChecks()
         .AddNpgSql(writeDbConnection, name: "postgres", timeout: TimeSpan.FromSeconds(5))
@@ -157,6 +175,60 @@ try
     if (app.Configuration.GetValue("Database:MigrateOnStartup", false))
         await app.MigrateAndSeedAsync();
 
+    if (args.Contains("--rebuild-read-model", StringComparer.Ordinal))
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        await scope.ServiceProvider
+            .GetRequiredService<Kasio.Api.ReadModel.ReadModelRebuilder>()
+            .RebuildAsync()
+            .ConfigureAwait(false);
+        return;
+    }
+
+    if (args.Contains("--run-invoice-maintenance", StringComparer.Ordinal))
+    {
+        await app.Services.GetRequiredService<DotNetCore.CAP.IBootstrapper>()
+            .BootstrapAsync()
+            .ConfigureAwait(false);
+
+        await using var scope = app.Services.CreateAsyncScope();
+        await scope.ServiceProvider
+            .GetRequiredService<InvoiceMaintenanceJob>()
+            .RunAsync()
+            .ConfigureAwait(false);
+
+        await Task.Delay(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+        return;
+    }
+
+    if (args.Contains("--run-lease-ending-soon", StringComparer.Ordinal))
+    {
+        await app.Services.GetRequiredService<DotNetCore.CAP.IBootstrapper>()
+            .BootstrapAsync()
+            .ConfigureAwait(false);
+
+        await using var scope = app.Services.CreateAsyncScope();
+        await scope.ServiceProvider
+            .GetRequiredService<LeaseEndingSoonJob>()
+            .RunAsync()
+            .ConfigureAwait(false);
+
+        await Task.Delay(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+        return;
+    }
+
+    if (args.Contains("--run-invoice-reminders", StringComparer.Ordinal))
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        await scope.ServiceProvider
+            .GetRequiredService<InvoiceReminderJob>()
+            .RunAsync()
+            .ConfigureAwait(false);
+
+        await Task.Delay(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+        return;
+    }
+
     if (forwardedHeadersEnabled)
         app.UseForwardedHeaders();
 
@@ -166,6 +238,7 @@ try
     app.UseStatusCodePages();
     app.UseMiddleware<LoginRateLimitMiddleware>();
     app.UseAuthentication();
+    app.UseMiddleware<ApiRateLimitMiddleware>();
     app.UseAuthorization();
 
     // Liveness: process còn sống, không chạm hạ tầng → không bị restart vì Redis/DB chết.
@@ -185,6 +258,32 @@ try
     }
 
     app.MapControllers();
+
+    if (hangfireEnabled)
+    {
+        if (app.Environment.IsDevelopment())
+        {
+            app.UseHangfireDashboard("/hangfire", new DashboardOptions
+            {
+                Authorization = [new LocalRequestsOnlyAuthorizationFilter()],
+            });
+        }
+
+        RecurringJob.AddOrUpdate<InvoiceMaintenanceJob>(
+            "invoice-maintenance",
+            job => job.RunAsync(CancellationToken.None),
+            "*/15 * * * *");
+
+        RecurringJob.AddOrUpdate<InvoiceReminderJob>(
+            "invoice-reminders",
+            job => job.RunAsync(CancellationToken.None),
+            "*/15 * * * *");
+
+        RecurringJob.AddOrUpdate<LeaseEndingSoonJob>(
+            "lease-ending-soon",
+            job => job.RunAsync(CancellationToken.None),
+            Cron.Daily);
+    }
 
     await app.RunAsync().ConfigureAwait(false);
 }

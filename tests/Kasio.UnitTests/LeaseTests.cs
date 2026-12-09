@@ -111,6 +111,21 @@ public sealed class LeaseTests
         Assert.Equal(3, lease.CurrentRevisionNo);
     }
 
+    [Fact]
+    public void MarkEndingSoon_requires_active_lease_and_30_day_window()
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var lease = Activate(CreateLeaseResult(endDate: today.AddDays(20)).Value);
+
+        var marked = lease.MarkEndingSoon(today);
+
+        Assert.False(marked.IsError);
+        Assert.Equal(LeaseStatus.EndingSoon, lease.Status);
+        Assert.Contains(
+            lease.DomainEvents,
+            domainEvent => domainEvent is LeaseEndingSoonDomainEvent);
+    }
+
     private static Lease Activate(Lease lease)
     {
         lease.SetInvitation("hash", DateTime.UtcNow.AddHours(1));

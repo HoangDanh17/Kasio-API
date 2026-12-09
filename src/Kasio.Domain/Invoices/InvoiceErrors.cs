@@ -44,6 +44,10 @@ public static class InvoiceErrors
         code: "Invoice.InvalidStatusTransition",
         description: "Không thể chuyển hóa đơn sang trạng thái này.");
 
+    public static Error InvoiceNotDueForAutoIssue => Error.Conflict(
+        code: "Invoice.InvoiceNotDueForAutoIssue",
+        description: "Hóa đơn chưa đủ 72 giờ để tự phát hành.");
+
     public static Error NotFound => Error.NotFound(
         code: "Invoice.NotFound",
         description: "Hóa đơn không tồn tại.");

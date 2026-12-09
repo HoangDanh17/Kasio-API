@@ -1,6 +1,7 @@
 #pragma warning disable MA0051
 using Kasio.Domain.Invoices;
 using Kasio.Domain.Leases;
+using Kasio.Domain.MeterReadings;
 using Kasio.Domain.Rooms;
 using Kasio.Domain.Tenants;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +29,12 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
             .HasColumnName("LeaseID")
             .HasConversion(id => id.Value, value => new LeaseId(value));
 
+        builder.Property(invoice => invoice.MeterReadingId)
+            .HasColumnName("MeterReadingID")
+            .HasConversion(
+                id => id == null ? (Guid?)null : id.Value.Value,
+                value => value == null ? null : new MeterReadingId(value.Value));
+
         builder.Property(invoice => invoice.RoomId)
             .HasColumnName("RoomID")
             .HasConversion(id => id.Value, value => new RoomId(value));
@@ -38,6 +45,10 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
 
         builder.HasOne<Lease>().WithMany()
             .HasForeignKey(invoice => invoice.LeaseId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<MeterReading>().WithMany()
+            .HasForeignKey(invoice => invoice.MeterReadingId)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<Room>().WithMany()
@@ -69,6 +80,12 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
             .HasMaxLength(40)
             .HasDefaultValue(InvoiceStatus.PendingRenterConfirmation);
 
+        builder.Property(invoice => invoice.UnconfirmedReading).IsRequired().HasDefaultValue(false);
+        builder.Property(invoice => invoice.UnconfirmedInvoice).IsRequired().HasDefaultValue(false);
+        builder.Property(invoice => invoice.IssuedReminderSentAt);
+        builder.Property(invoice => invoice.DueReminderSentAt);
+        builder.Property(invoice => invoice.OverdueReminderSentAt);
+
         builder.Property(invoice => invoice.DueDate).IsRequired();
         builder.Property(invoice => invoice.Note).HasMaxLength(1000);
         builder.Property(invoice => invoice.PaymentProofUrl).HasMaxLength(500);
@@ -83,6 +100,10 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.HasIndex(invoice => new { invoice.LeaseId, invoice.PeriodYear, invoice.PeriodMonth })
             .IsUnique()
             .HasFilter("\"Status\" <> 'Void'");
+
+        builder.HasIndex(invoice => invoice.MeterReadingId)
+            .IsUnique()
+            .HasFilter("\"MeterReadingID\" IS NOT NULL");
 
         builder.Ignore(invoice => invoice.DomainEvents);
     }

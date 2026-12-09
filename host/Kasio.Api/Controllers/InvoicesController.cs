@@ -25,23 +25,12 @@ public sealed class InvoicesController(ISender mediator) : ApiController
 
         var command = new CreateInvoiceCommand(
             request.LeaseId,
-            request.PeriodYear,
-            request.PeriodMonth,
+            request.MeterReadingId,
             request.RoomRent,
-            request.Electricity,
-            request.Water,
             request.ServiceFee,
             request.OtherFee,
             request.DueDate,
             request.Note,
-            request.ElectricityUsage,
-            request.WaterUsage,
-            request.ElectricityUnitPrice,
-            request.WaterUnitPrice,
-            request.ElectricityPreviousReading,
-            request.ElectricityCurrentReading,
-            request.WaterPreviousReading,
-            request.WaterCurrentReading,
             actorId);
 
         var result = await mediator.Send(command, ct);

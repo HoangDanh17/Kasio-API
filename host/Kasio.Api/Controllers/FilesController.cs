@@ -34,10 +34,28 @@ public sealed class FilesController(IFileStorage storage) : ApiController
         await using var stream = file.OpenReadStream();
         using var memory = new MemoryStream();
         await stream.CopyToAsync(memory, ct);
-        var storedKey = await storage.UploadAsync(key, memory.ToArray(), file.ContentType, ct);
+        var content = memory.ToArray();
+
+        if (!HasSupportedImageSignature(content))
+            return BadRequest(new { detail = "Nội dung file không phải ảnh JPEG/PNG/WebP/GIF hợp lệ." });
+
+        var storedKey = await storage.UploadAsync(key, content, file.ContentType, ct);
 
         return Ok(new FileUploadResponse(storedKey, $"/api/files/{storedKey}"));
     }
+
+    private static bool HasSupportedImageSignature(byte[] content) =>
+        content.Length >= 12
+        && ((content[0] == 0xFF && content[1] == 0xD8 && content[2] == 0xFF)
+            || (content[0] == 0x89 && content[1] == 0x50 && content[2] == 0x4E && content[3] == 0x47
+                && content[4] == 0x0D && content[5] == 0x0A && content[6] == 0x1A && content[7] == 0x0A)
+            || (content[0] == (byte)'R' && content[1] == (byte)'I' && content[2] == (byte)'F'
+                && content[3] == (byte)'F' && content[8] == (byte)'W' && content[9] == (byte)'E'
+                && content[10] == (byte)'B' && content[11] == (byte)'P')
+            || (content[0] == (byte)'G' && content[1] == (byte)'I' && content[2] == (byte)'F'
+                && content[3] == (byte)'8'
+                && (content[4] == (byte)'7' || content[4] == (byte)'9')
+                && content[5] == (byte)'a'));
 
     [HttpGet("{**key}")]
     [AllowAnonymous]

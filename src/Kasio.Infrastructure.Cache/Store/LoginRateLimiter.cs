@@ -27,6 +27,9 @@ public sealed class LoginRateLimiter(
     /// <returns>0 nếu được phép; số giây cần chờ nếu bị chặn.</returns>
     public async Task<int> CheckAsync(string ip, CancellationToken cancellationToken = default)
     {
+        if (!options.Value.RateLimitEnabled)
+            return 0;
+
         var now = DateTimeOffset.UtcNow;
         var windowStart = now.ToUnixTimeSeconds() / 60;
         var hash = RedisKeyHasher.Hash(options.Value.HashSecret, ip);

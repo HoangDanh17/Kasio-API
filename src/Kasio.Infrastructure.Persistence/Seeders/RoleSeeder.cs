@@ -32,7 +32,8 @@ public sealed class RoleSeeder(KasioDbContext dbContext, ILogger<RoleSeeder> log
                 PermissionCatalog.PlatformPermissionManage,
                 PermissionCatalog.PlatformListingModerate,
                 PermissionCatalog.PlatformLeaseTemplateManage,
-                PermissionCatalog.PlatformSupportAccess
+                PermissionCatalog.PlatformSupportAccess,
+                PermissionCatalog.AuditRead
             ],
 
             // Owner chính: toàn bộ quyền tenant, gồm các quyền nhạy cảm (BRD 3.3, 3.4).

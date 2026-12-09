@@ -3,6 +3,7 @@ using ErrorOr;
 using Kasio.Application.Common.Messaging;
 using Kasio.Application.Tickets;
 using Kasio.Contracts.Ticket;
+using Kasio.Domain.Notifications;
 using Kasio.Domain.Repositories;
 using Kasio.Domain.Tickets;
 using Kasio.Domain.Users;
@@ -17,7 +18,8 @@ public sealed record UpdateTicketStatusCommand(
 
 public sealed class UpdateTicketStatusCommandHandler(
     IUserRepository userRepository,
-    ITicketRepository ticketRepository)
+    ITicketRepository ticketRepository,
+    INotificationRepository notificationRepository)
     : IRequestHandler<UpdateTicketStatusCommand, ErrorOr<TicketResponse>>
 {
     public async Task<ErrorOr<TicketResponse>> Handle(
@@ -48,6 +50,16 @@ public sealed class UpdateTicketStatusCommandHandler(
 
         if (changed.IsError)
             return changed.Errors;
+
+        await notificationRepository.AddAsync(
+            Notification.Create(
+                ticket.RequesterUserId,
+                ticket.TenantId,
+                NotificationType.TicketUpdated,
+                "Cập nhật yêu cầu hỗ trợ",
+                $"{ticket.RoomCode}: {ticket.Title} → {ticket.Status}",
+                "/renter/tickets"),
+            cancellationToken);
 
         return TicketMapping.ToResponse(ticket);
     }

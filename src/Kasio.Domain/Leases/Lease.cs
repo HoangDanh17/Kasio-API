@@ -261,6 +261,28 @@ public sealed class Lease : AggregateRoot<LeaseId>
         HandoverAt = DateTime.UtcNow;
         Touch();
 
+        RaiseDomainEvent(new LeaseHandoverRecordedDomainEvent(
+            Id, TenantId, HandoverAt.Value, DateTime.UtcNow));
+
+        return Result.Success;
+    }
+
+    /// <summary>Job hàng ngày: Lease còn ≤ 30 ngày thì chuyển EndingSoon, không tự Terminated.</summary>
+    public ErrorOr<Success> MarkEndingSoon(DateOnly today)
+    {
+        if (Status != LeaseStatus.Active)
+            return LeaseErrors.InvalidStatusTransition;
+
+        if (EndDate < today || EndDate > today.AddDays(30))
+            return LeaseErrors.InvalidStatusTransition;
+
+        Status = LeaseStatus.EndingSoon;
+        CurrentRevisionNo++;
+        Touch();
+
+        RaiseDomainEvent(new LeaseEndingSoonDomainEvent(
+            Id, TenantId, EndDate, CurrentRevisionNo, DateTime.UtcNow));
+
         return Result.Success;
     }
 

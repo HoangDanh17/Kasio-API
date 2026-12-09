@@ -8,7 +8,9 @@ using Kasio.Domain.Repositories;
 using Kasio.Infrastructure.Persistence.Auditing;
 using Kasio.Infrastructure.Persistence.Common;
 using Kasio.Infrastructure.Persistence.Documents;
+using Kasio.Infrastructure.Persistence.Jobs;
 using Kasio.Infrastructure.Persistence.Messaging;
+using Kasio.Infrastructure.Persistence.ReadModelSync;
 using Kasio.Infrastructure.Persistence.Repositories;
 using Kasio.Infrastructure.Persistence.Security;
 using Kasio.Infrastructure.Persistence.Seeders;
@@ -38,6 +40,11 @@ public static class DependencyInjection
         services.AddScoped<IRoomRepository, RoomRepository>();
         services.AddScoped<ILeaseRepository, LeaseRepository>();
         services.AddScoped<IInvoiceRepository, InvoiceRepository>();
+        services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<IConditionReportRepository, ConditionReportRepository>();
+        services.AddScoped<IMeterReadingRepository, MeterReadingRepository>();
+        services.AddScoped<IListingRepository, ListingRepository>();
+        services.AddScoped<IViewingRequestRepository, ViewingRequestRepository>();
         services.AddScoped<ITicketRepository, TicketRepository>();
         services.AddScoped<ILeaseTemplateRepository, LeaseTemplateRepository>();
         services.AddScoped<ILeaseVersionRepository, LeaseVersionRepository>();
@@ -51,6 +58,11 @@ public static class DependencyInjection
         services.AddScoped<IReportReader, ReportReader>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IEventPublisher, CapEventPublisher>();
+        services.AddScoped<InvoiceMaintenanceJob>();
+        services.AddScoped<InvoiceReminderJob>();
+        services.AddScoped<LeaseEndingSoonJob>();
+        services.AddScoped<PropertyOverviewProjector>();
+        services.AddScoped<AuditLogProjector>();
 
         services.AddOptions<JwtOptions>()
             .Bind(configuration.GetSection(JwtOptions.SectionName))
@@ -107,6 +119,7 @@ public static class DependencyInjection
         services.AddOptions<LeaseOptions>().Bind(configuration.GetSection(LeaseOptions.SectionName));
 
         services.AddSingleton<ILeasePdfGenerator, LeasePdfGenerator>();
+        services.AddSingleton<IConditionReportPdfGenerator, ConditionReportPdfGenerator>();
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
         services.AddScoped<LeaseDocument>();
 

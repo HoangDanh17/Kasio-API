@@ -1,5 +1,5 @@
 using ErrorOr;
-using Kasio.Application.Invoices;
+using Kasio.Application.Common.Interfaces;
 using Kasio.Contracts.Common;
 using Kasio.Contracts.Invoice;
 using Kasio.Domain.Repositories;
@@ -12,7 +12,7 @@ namespace Kasio.Application.Invoices.Queries.GetInvoices;
 public sealed class GetInvoicesQueryHandler(
     IUserRepository userRepository,
     IRoleRepository roleRepository,
-    IInvoiceRepository invoiceRepository)
+    IInvoiceReadModel readModel)
     : IRequestHandler<GetInvoicesQuery, ErrorOr<PagedResponse<InvoiceResponse>>>
 {
     public async Task<ErrorOr<PagedResponse<InvoiceResponse>>> Handle(
@@ -37,15 +37,10 @@ public sealed class GetInvoicesQueryHandler(
         var page = Math.Max(1, request.Page);
         var pageSize = Math.Clamp(request.PageSize <= 0 ? 20 : request.PageSize, 1, 100);
 
-        var invoices = await invoiceRepository.GetPageForTenantAsync(
-            tenantId, request.Status, request.Search,
+        var (items, total) = await readModel.GetPageForTenantAsync(
+            tenantId.Value, request.Status, request.Search,
             request.Month, request.Year, request.RoomId, page, pageSize, cancellationToken);
 
-        var total = await invoiceRepository.CountForTenantAsync(
-            tenantId, request.Status, request.Search,
-            request.Month, request.Year, request.RoomId, cancellationToken);
-
-        return new PagedResponse<InvoiceResponse>(
-            page, pageSize, total, invoices.Select(InvoiceMapping.ToResponse).ToList());
+        return new PagedResponse<InvoiceResponse>(page, pageSize, total, items);
     }
 }

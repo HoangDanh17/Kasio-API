@@ -4,6 +4,10 @@ using Kasio.Domain.Roles;
 using Kasio.Domain.Tenants;
 using Kasio.Domain.Invoices;
 using Kasio.Domain.Leases;
+using Kasio.Domain.ConditionReports;
+using Kasio.Domain.Listings;
+using Kasio.Domain.MeterReadings;
+using Kasio.Domain.Notifications;
 using Kasio.Domain.Tickets;
 using Kasio.Domain.Rooms;
 using Kasio.Domain.Users;
@@ -30,6 +34,13 @@ public class KasioDbContext(DbContextOptions<KasioDbContext> options) : DbContex
     public DbSet<LeaseRevision> LeaseRevisions => Set<LeaseRevision>();
     public DbSet<LeaseSignature> LeaseSignatures => Set<LeaseSignature>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<ConditionReport> ConditionReports => Set<ConditionReport>();
+    public DbSet<MeterReading> MeterReadings => Set<MeterReading>();
+    public DbSet<Listing> Listings => Set<Listing>();
+    public DbSet<ListingRevision> ListingRevisions => Set<ListingRevision>();
+    public DbSet<ListingPhoto> ListingPhotos => Set<ListingPhoto>();
+    public DbSet<ViewingRequest> ViewingRequests => Set<ViewingRequest>();
     public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<TicketMessage> TicketMessages => Set<TicketMessage>();
 

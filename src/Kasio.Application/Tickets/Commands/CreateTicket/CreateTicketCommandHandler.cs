@@ -2,6 +2,7 @@ using ErrorOr;
 using Kasio.Application.Tickets;
 using Kasio.Contracts.Ticket;
 using Kasio.Domain.Leases;
+using Kasio.Domain.Notifications;
 using Kasio.Domain.Repositories;
 using Kasio.Domain.Rooms;
 using Kasio.Domain.Tickets;
@@ -13,7 +14,9 @@ namespace Kasio.Application.Tickets.Commands.CreateTicket;
 public sealed class CreateTicketCommandHandler(
     ILeaseRepository leaseRepository,
     IRoomRepository roomRepository,
-    ITicketRepository ticketRepository)
+    ITicketRepository ticketRepository,
+    ITenantRepository tenantRepository,
+    INotificationRepository notificationRepository)
     : IRequestHandler<CreateTicketCommand, ErrorOr<TicketResponse>>
 {
     public async Task<ErrorOr<TicketResponse>> Handle(
@@ -54,6 +57,21 @@ public sealed class CreateTicketCommandHandler(
             return created.Errors;
 
         await ticketRepository.AddAsync(created.Value, cancellationToken);
+
+        var tenant = await tenantRepository.GetByIdAsync(lease.TenantId, cancellationToken);
+
+        if (tenant?.OwnerUserId is { } ownerId)
+        {
+            await notificationRepository.AddAsync(
+                Notification.Create(
+                    ownerId,
+                    lease.TenantId,
+                    NotificationType.TicketCreated,
+                    "Có báo hư hỏng mới",
+                    $"{room.Code}: {created.Value.Title}",
+                    "/owner/tickets"),
+                cancellationToken);
+        }
 
         return TicketMapping.ToResponse(created.Value);
     }

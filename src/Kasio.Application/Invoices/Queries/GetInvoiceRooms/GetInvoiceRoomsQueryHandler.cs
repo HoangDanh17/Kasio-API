@@ -1,4 +1,5 @@
 using ErrorOr;
+using Kasio.Application.Common.Interfaces;
 using Kasio.Contracts.Invoice;
 using Kasio.Domain.Repositories;
 using Kasio.Domain.Users;
@@ -8,7 +9,7 @@ namespace Kasio.Application.Invoices.Queries.GetInvoiceRooms;
 
 public sealed class GetInvoiceRoomsQueryHandler(
     IUserRepository userRepository,
-    IInvoiceRepository invoiceRepository)
+    IInvoiceReadModel readModel)
     : IRequestHandler<GetInvoiceRoomsQuery, ErrorOr<IReadOnlyList<InvoiceRoomResponse>>>
 {
     public async Task<ErrorOr<IReadOnlyList<InvoiceRoomResponse>>> Handle(
@@ -26,10 +27,7 @@ public sealed class GetInvoiceRoomsQueryHandler(
         if (actor.TenantId is not { } tenantId)
             return UserErrors.NoTenant;
 
-        var rooms = await invoiceRepository.GetRoomsForTenantAsync(tenantId, cancellationToken);
-
-        return rooms
-            .Select(room => new InvoiceRoomResponse(room.RoomId, room.RoomCode))
-            .ToList();
+        var rooms = await readModel.GetRoomsForTenantAsync(tenantId.Value, cancellationToken);
+        return rooms.ToList();
     }
 }

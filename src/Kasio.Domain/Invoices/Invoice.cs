@@ -1,6 +1,8 @@
 using ErrorOr;
 using Kasio.Domain.Common;
+using Kasio.Domain.Invoices.Events;
 using Kasio.Domain.Leases;
+using Kasio.Domain.MeterReadings;
 using Kasio.Domain.Rooms;
 using Kasio.Domain.Tenants;
 
@@ -11,6 +13,7 @@ public sealed class Invoice : AggregateRoot<InvoiceId>
 {
     public TenantId TenantId { get; private set; }
     public LeaseId LeaseId { get; private set; }
+    public MeterReadingId? MeterReadingId { get; private set; }
     public RoomId RoomId { get; private set; }
     public string RoomCode { get; private set; } = null!;
     public string RenterFullName { get; private set; } = null!;
@@ -31,6 +34,11 @@ public sealed class Invoice : AggregateRoot<InvoiceId>
     public long WaterUnitPrice { get; private set; }
     public long Total => RoomRent + Electricity + Water + ServiceFee + OtherFee;
     public InvoiceStatus Status { get; private set; } = InvoiceStatus.PendingRenterConfirmation;
+    public bool UnconfirmedReading { get; private set; }
+    public bool UnconfirmedInvoice { get; private set; }
+    public DateTime? IssuedReminderSentAt { get; private set; }
+    public DateTime? DueReminderSentAt { get; private set; }
+    public DateTime? OverdueReminderSentAt { get; private set; }
     public DateOnly DueDate { get; private set; }
     public string? Note { get; private set; }
     public string? PaymentProofUrl { get; private set; }
@@ -47,6 +55,7 @@ public sealed class Invoice : AggregateRoot<InvoiceId>
         InvoiceId id,
         TenantId tenantId,
         LeaseId leaseId,
+        MeterReadingId? meterReadingId,
         RoomId roomId,
         string roomCode,
         string renterFullName,
@@ -67,11 +76,13 @@ public sealed class Invoice : AggregateRoot<InvoiceId>
         decimal electricityCurrentReading,
         decimal waterPreviousReading,
         decimal waterCurrentReading,
+        bool unconfirmedReading,
         DateTime createdAt)
     {
         Id = id;
         TenantId = tenantId;
         LeaseId = leaseId;
+        MeterReadingId = meterReadingId;
         RoomId = roomId;
         RoomCode = roomCode;
         RenterFullName = renterFullName;
@@ -93,6 +104,8 @@ public sealed class Invoice : AggregateRoot<InvoiceId>
         DueDate = dueDate;
         Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
         Status = InvoiceStatus.PendingRenterConfirmation;
+        UnconfirmedReading = unconfirmedReading;
+        UnconfirmedInvoice = false;
         CreatedAt = createdAt;
         UpdatedAt = createdAt;
     }
@@ -119,7 +132,9 @@ public sealed class Invoice : AggregateRoot<InvoiceId>
         decimal electricityPreviousReading = 0,
         decimal electricityCurrentReading = 0,
         decimal waterPreviousReading = 0,
-        decimal waterCurrentReading = 0)
+        decimal waterCurrentReading = 0,
+        MeterReadingId? meterReadingId = null,
+        bool unconfirmedReading = false)
     {
         if (tenantId.Value == Guid.Empty)
             return InvoiceErrors.InvalidTenant;
@@ -137,19 +152,18 @@ public sealed class Invoice : AggregateRoot<InvoiceId>
             || waterPreviousReading < 0 || waterCurrentReading < 0)
             return InvoiceErrors.InvalidAmount;
 
-        if (electricityCurrentReading < electricityPreviousReading
-            || waterCurrentReading < waterPreviousReading)
-            return InvoiceErrors.InvalidMeterReading;
-
+        // MeterReading đã kiểm tra chỉ số tăng/giảm (kể cả trường hợp thay đồng hồ);
+        // Invoice chỉ kiểm tra số tiền và kỳ.
         if (dueDate == default)
             return InvoiceErrors.InvalidDueDate;
 
         var now = DateTime.UtcNow;
 
-        return new Invoice(
+        var invoice = new Invoice(
             InvoiceId.New(),
             tenantId,
             leaseId,
+            meterReadingId,
             roomId,
             roomCode.Trim(),
             renterFullName.Trim(),
@@ -170,29 +184,51 @@ public sealed class Invoice : AggregateRoot<InvoiceId>
             electricityCurrentReading,
             waterPreviousReading,
             waterCurrentReading,
+            unconfirmedReading,
             now);
+
+        invoice.RaiseDomainEvent(new InvoiceCreatedDomainEvent(
+            invoice.Id, tenantId, leaseId, roomId, periodYear, periodMonth, invoice.Total, now));
+
+        return invoice;
     }
 
     public ErrorOr<Success> ConfirmByRenter()
     {
-        if (Status != InvoiceStatus.PendingRenterConfirmation)
+        var canConfirm = Status == InvoiceStatus.PendingRenterConfirmation
+            || (Status == InvoiceStatus.Issued && UnconfirmedInvoice);
+
+        if (!canConfirm)
             return InvoiceErrors.InvalidStatusTransition;
 
         Status = InvoiceStatus.Issued;
+        UnconfirmedInvoice = false;
         Touch();
+
+        RaiseDomainEvent(new InvoiceRenterConfirmedDomainEvent(
+            Id, TenantId, LeaseId, RoomId, PeriodYear, PeriodMonth, UpdatedAt));
+
         return Result.Success;
     }
 
     public ErrorOr<Success> Dispute(string? reason = null)
     {
-        if (Status != InvoiceStatus.PendingRenterConfirmation)
+        var canDispute = Status == InvoiceStatus.PendingRenterConfirmation
+            || (Status == InvoiceStatus.Issued && UnconfirmedInvoice);
+
+        if (!canDispute)
             return InvoiceErrors.InvalidStatusTransition;
 
         Status = InvoiceStatus.Disputed;
+        UnconfirmedInvoice = false;
         DisputeReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
         OwnerDisputeResponse = null;
         DisputeRespondedAt = null;
         Touch();
+
+        RaiseDomainEvent(new InvoiceRenterDisputedDomainEvent(
+            Id, TenantId, LeaseId, RoomId, PeriodYear, PeriodMonth, DisputeReason, UpdatedAt));
+
         return Result.Success;
     }
 
@@ -212,6 +248,10 @@ public sealed class Invoice : AggregateRoot<InvoiceId>
         DisputeRespondedAt = DateTime.UtcNow;
         Status = InvoiceStatus.PendingRenterConfirmation;
         Touch();
+
+        RaiseDomainEvent(new InvoiceDisputeRespondedDomainEvent(
+            Id, TenantId, LeaseId, RoomId, PeriodYear, PeriodMonth, UpdatedAt));
+
         return Result.Success;
     }
 
@@ -231,6 +271,10 @@ public sealed class Invoice : AggregateRoot<InvoiceId>
             Status = InvoiceStatus.Issued;
 
         Touch();
+
+        RaiseDomainEvent(new InvoiceDueDateExtendedDomainEvent(
+            Id, TenantId, LeaseId, RoomId, PeriodYear, PeriodMonth, days, DueDate, UpdatedAt));
+
         return Result.Success;
     }
 
@@ -245,6 +289,10 @@ public sealed class Invoice : AggregateRoot<InvoiceId>
             PaymentProofUrl = proofUrl.Trim();
 
         Touch();
+
+        RaiseDomainEvent(new InvoicePaymentSubmittedDomainEvent(
+            Id, TenantId, LeaseId, RoomId, PeriodYear, PeriodMonth, PaymentProofUrl, UpdatedAt));
+
         return Result.Success;
     }
 
@@ -256,6 +304,31 @@ public sealed class Invoice : AggregateRoot<InvoiceId>
         Status = InvoiceStatus.Paid;
         PaidAt = DateTime.UtcNow;
         Touch();
+
+        RaiseDomainEvent(new InvoicePaymentConfirmedDomainEvent(
+            Id, TenantId, LeaseId, RoomId, PeriodYear, PeriodMonth, UpdatedAt));
+
+        return Result.Success;
+    }
+
+    /// <summary>
+    /// Job 72 giờ: Renter không xác nhận → tự phát hành với cờ unconfirmedInvoice + audit.
+    /// </summary>
+    public ErrorOr<Success> MarkUnconfirmedIssued(DateTime utcNow)
+    {
+        if (Status != InvoiceStatus.PendingRenterConfirmation)
+            return InvoiceErrors.InvalidStatusTransition;
+
+        if (utcNow < CreatedAt.AddHours(72))
+            return InvoiceErrors.InvoiceNotDueForAutoIssue;
+
+        Status = InvoiceStatus.Issued;
+        UnconfirmedInvoice = true;
+        Touch();
+
+        RaiseDomainEvent(new InvoiceUnconfirmedIssuedDomainEvent(
+            Id, TenantId, LeaseId, RoomId, PeriodYear, PeriodMonth, DueDate, UpdatedAt));
+
         return Result.Success;
     }
 
@@ -266,8 +339,21 @@ public sealed class Invoice : AggregateRoot<InvoiceId>
 
         Status = InvoiceStatus.Overdue;
         Touch();
+
+        RaiseDomainEvent(new InvoiceMarkedOverdueDomainEvent(
+            Id, TenantId, LeaseId, RoomId, PeriodYear, PeriodMonth, DueDate, UpdatedAt));
+
         return Result.Success;
     }
+
+    /// <summary>Đánh dấu đã gửi email nhắc phát hành; idempotent theo cờ.</summary>
+    public void MarkIssuedReminderSent(DateTime utcNow) => IssuedReminderSentAt ??= utcNow;
+
+    /// <summary>Đánh dấu đã gửi email nhắc trước hạn 1 ngày; idempotent theo cờ.</summary>
+    public void MarkDueReminderSent(DateTime utcNow) => DueReminderSentAt ??= utcNow;
+
+    /// <summary>Đánh dấu đã gửi email nhắc quá hạn; idempotent theo cờ.</summary>
+    public void MarkOverdueReminderSent(DateTime utcNow) => OverdueReminderSentAt ??= utcNow;
 
     public ErrorOr<Success> Void()
     {
@@ -275,7 +361,12 @@ public sealed class Invoice : AggregateRoot<InvoiceId>
             return InvoiceErrors.InvalidStatusTransition;
 
         Status = InvoiceStatus.Void;
+        UnconfirmedInvoice = false;
         Touch();
+
+        RaiseDomainEvent(new InvoiceVoidedDomainEvent(
+            Id, TenantId, LeaseId, RoomId, PeriodYear, PeriodMonth, UpdatedAt));
+
         return Result.Success;
     }
 

@@ -4,8 +4,8 @@ using Kasio.Application.Invoices;
 using Kasio.Contracts.Invoice;
 using Kasio.Domain.Invoices;
 using Kasio.Domain.Leases;
+using Kasio.Domain.MeterReadings;
 using Kasio.Domain.Repositories;
-using Kasio.Domain.Roles;
 using Kasio.Domain.Rooms;
 using Kasio.Domain.Users;
 using MediatR;
@@ -14,10 +14,10 @@ namespace Kasio.Application.Invoices.Commands.CreateInvoice;
 
 public sealed class CreateInvoiceCommandHandler(
     IUserRepository userRepository,
-    IRoleRepository roleRepository,
     ILeaseRepository leaseRepository,
     IRoomRepository roomRepository,
-    IInvoiceRepository invoiceRepository)
+    IInvoiceRepository invoiceRepository,
+    IMeterReadingRepository meterReadingRepository)
     : IRequestHandler<CreateInvoiceCommand, ErrorOr<InvoiceResponse>>
 {
     public async Task<ErrorOr<InvoiceResponse>> Handle(
@@ -34,11 +34,6 @@ public sealed class CreateInvoiceCommandHandler(
         if (actor.TenantId is not { } tenantId)
             return UserErrors.NoTenant;
 
-        var actorRole = await roleRepository.GetByIdAsync(actor.RoleId, cancellationToken);
-
-        if (actorRole is null)
-            return RoleErrors.NotFound;
-
         var lease = await leaseRepository.GetByIdForTenantAsync(
             new LeaseId(request.LeaseId), tenantId, cancellationToken);
 
@@ -48,29 +43,36 @@ public sealed class CreateInvoiceCommandHandler(
         if (lease.Status is not (LeaseStatus.Active or LeaseStatus.EndingSoon))
             return InvoiceErrors.InvalidStatusTransition;
 
+        var reading = await meterReadingRepository.GetByIdForTenantAsync(
+            new MeterReadingId(request.MeterReadingId), tenantId, cancellationToken);
+
+        if (reading is null)
+            return MeterReadingErrors.NotFound;
+
+        if (reading.LeaseId != lease.Id)
+            return MeterReadingErrors.InvalidLease;
+
         var room = await roomRepository.GetByIdForTenantAsync(
             lease.RoomId, tenantId, cancellationToken);
 
         if (room is null)
             return RoomErrors.NotFound;
 
+        if (reading.RoomId != room.Id)
+            return MeterReadingErrors.InvalidRoom;
+
+        var now = DateTime.UtcNow;
+
+        if (!reading.CanIssueInvoice(now))
+            return MeterReadingErrors.NotReadyForInvoice;
+
         if (await invoiceRepository.ExistsForPeriodAsync(
-                lease.Id, request.PeriodYear, request.PeriodMonth, cancellationToken))
+                lease.Id, reading.PeriodYear, reading.PeriodMonth, cancellationToken))
             return InvoiceErrors.AlreadyExists;
 
-        var electricityUsage = UsageFromReadings(
-            request.ElectricityPreviousReading,
-            request.ElectricityCurrentReading,
-            request.ElectricityUsage);
-        var waterUsage = UsageFromReadings(
-            request.WaterPreviousReading,
-            request.WaterCurrentReading,
-            request.WaterUsage);
-
         var electricity = CalculateAmount(
-            electricityUsage, request.ElectricityUnitPrice, request.Electricity);
-        var water = CalculateAmount(
-            waterUsage, request.WaterUnitPrice, request.Water);
+            reading.ElectricityUsage, reading.ElectricityUnitPrice);
+        var water = CalculateAmount(reading.WaterUsage, reading.WaterUnitPrice);
 
         var created = Invoice.Create(
             tenantId,
@@ -78,8 +80,8 @@ public sealed class CreateInvoiceCommandHandler(
             room.Id,
             room.Code,
             lease.RenterFullName,
-            request.PeriodYear,
-            request.PeriodMonth,
+            reading.PeriodYear,
+            reading.PeriodMonth,
             request.RoomRent,
             electricity,
             water,
@@ -87,14 +89,16 @@ public sealed class CreateInvoiceCommandHandler(
             request.OtherFee,
             request.DueDate,
             request.Note,
-            electricityUsage,
-            waterUsage,
-            request.ElectricityUnitPrice,
-            request.WaterUnitPrice,
-            request.ElectricityPreviousReading,
-            request.ElectricityCurrentReading,
-            request.WaterPreviousReading,
-            request.WaterCurrentReading);
+            reading.ElectricityUsage,
+            reading.WaterUsage,
+            reading.ElectricityUnitPrice,
+            reading.WaterUnitPrice,
+            reading.ElectricityPreviousReading,
+            reading.ElectricityCurrentReading,
+            reading.WaterPreviousReading,
+            reading.WaterCurrentReading,
+            reading.Id,
+            reading.IsUnconfirmedForInvoice(now));
 
         if (created.IsError)
             return created.Errors;
@@ -104,17 +108,8 @@ public sealed class CreateInvoiceCommandHandler(
         return InvoiceMapping.ToResponse(created.Value);
     }
 
-    private static decimal UsageFromReadings(
-        decimal previous, decimal current, decimal fallback)
-    {
-        if (current == 0 && previous == 0)
-            return fallback;
-
-        return current >= previous ? current - previous : fallback;
-    }
-
-    private static long CalculateAmount(decimal usage, long unitPrice, long fallback) =>
+    private static long CalculateAmount(decimal usage, long unitPrice) =>
         usage > 0 && unitPrice > 0
             ? (long)Math.Round(usage * unitPrice, MidpointRounding.AwayFromZero)
-            : fallback;
+            : 0;
 }
